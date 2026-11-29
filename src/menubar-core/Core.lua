@@ -210,6 +210,9 @@ local function validateSettings(settings)
 
                 "Menubar: integer setting bounds contain no integer")
 
+        elseif field.type == "color" then
+            assert(public(field.rgbOnly) and (field.rgbOnly == nil or type(field.rgbOnly) == "boolean"),
+                "Menubar: invalid RGB-only setting flag")
         elseif field.type == "select" then
 
             assert(type(field.options) == "table" or type(field.options) == "function", "Menubar: select options are required")
@@ -236,11 +239,12 @@ local function validateSettings(settings)
 
     end
 
-    -- Numeric controls may depend on a toggle declared anywhere in this list.
+    -- Numeric and colour controls may depend on a toggle declared anywhere in this list.
     for _, field in ipairs(settings) do
         assert(public(field.enabledBy), "Menubar: enabledBy must be public")
         if field.enabledBy ~= nil then
-            assert(field.type == "number" and nonempty(field.enabledBy), "Menubar: enabledBy requires a numeric setting and toggle key")
+            assert((field.type == "number" or field.type == "color") and nonempty(field.enabledBy),
+                "Menubar: enabledBy requires a numeric or colour setting and toggle key")
             assert(keys[field.enabledBy] and keys[field.enabledBy].type == "toggle", "Menubar: enabledBy must reference a toggle setting")
         end
     end

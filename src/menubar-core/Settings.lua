@@ -804,7 +804,7 @@ function UI:Slider(caption, current, minimum, maximum, step, apply, format)
     return control
 end
 
-function UI:Color(caption, current, apply, rgbOnly)
+function UI:Color(caption, current, apply, rgbOnly, canEdit)
     current = colorValue(current) or { 1, 1, 1, 1 }
     local row = self:Row(caption)
     local control = self:Acquire("color", function()
@@ -816,9 +816,13 @@ function UI:Color(caption, current, apply, rgbOnly)
     mark(control, caption, "color")
     control:SetSize(self:GetControlWidth(), 24); control:SetPoint("RIGHT", row, "RIGHT")
     control.swatch:SetColorTexture(unpack(current))
+    local enabled = not canEdit or canEdit()
+    control:SetEnabled(enabled)
+    row.Label:SetFontObject(enabled and GameFontNormal or GameFontDisable)
     local currentControl = controlSession(self, control)
+    local function editable() return currentControl() and (not canEdit or canEdit()) end
     control:SetScript("OnClick", function()
-        if not currentControl() then return end
+        if not editable() then return end
         if not ColorPickerFrame then
             if C_AddOns and C_AddOns.LoadAddOn then C_AddOns.LoadAddOn("Blizzard_ColorPickerFrame") end
         end
@@ -831,7 +835,7 @@ function UI:Color(caption, current, apply, rgbOnly)
         -- initializes in OnShow, so a visible session must be restarted here.
         -- Ordinary page dismissal still leaves a foreign-owned picker alone.
         picker:Hide()
-        if not currentControl() then return end
+        if not editable() then return end
         if self.colorPickerHooked ~= picker then
             picker:HookScript("OnHide", function()
                 if self.colorSession and self.colorSession.picker == picker then
@@ -844,7 +848,7 @@ function UI:Color(caption, current, apply, rgbOnly)
         local session = { picker = picker }
         local initializing = true
         local function active()
-            if initializing or not currentControl() or self.colorSession ~= session then return false end
+            if initializing or not editable() or self.colorSession ~= session then return false end
             if type(picker.GetExtraInfo) == "function" then
                 local ok, owner = pcall(picker.GetExtraInfo, picker)
                 return ok and owner == session
@@ -1154,6 +1158,13 @@ function UI:OpenWidget(id)
             local key = field.key
             local current = instance.settings[key]
             if current == nil then current = definition.defaults and definition.defaults[key] end
+            local function canEdit()
+                if field.enabledBy == nil then return true end
+                local value = instance.settings[field.enabledBy]
+                if not public(value) then return false end
+                if value == nil then value = definition.defaults and definition.defaults[field.enabledBy] end
+                return public(value) and value == true
+            end
             if field.type == "select" then
                 local source = field.options
                 local function options()
@@ -1164,20 +1175,13 @@ function UI:OpenWidget(id)
             elseif field.type == "toggle" then self:Toggle(field.label, current, function(value) setting(key, value) end)
             elseif field.type == "number" then
                 if not number(current) then current = definition.defaults and definition.defaults[key] end
-                local function canEdit()
-                    if field.enabledBy == nil then return true end
-                    local value = instance.settings[field.enabledBy]
-                    if not public(value) then return false end
-                    if value == nil then value = definition.defaults and definition.defaults[field.enabledBy] end
-                    return public(value) and value == true
-                end
                 self:Number(field.label, current, field.min or 0, field.max or 1000000,
                     function(value) setting(key, value) end, field.integer, canEdit)
             elseif field.type == "text" then
                 self:Text(field.label, current, function(value) setting(key, value); return true end)
             elseif field.type == "color" then
                 current = colorValue(current) or (definition.defaults and definition.defaults[key])
-                self:Color(field.label, current, function(value) setting(key, value) end)
+                self:Color(field.label, current, function(value) setting(key, value) end, field.rgbOnly, canEdit)
             end
         end
         self:Section("Manage widget")

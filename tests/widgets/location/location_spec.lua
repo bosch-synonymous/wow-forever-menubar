@@ -80,9 +80,73 @@ test("Friendly uses a pale green on dark surfaces and honours custom backgrounds
     profile.textColor = { 1, 1, 1, 1 }
     expected("8BE99A")
     kind = "hostile"
-    equal(render({ showCoordinates = false }), "Elwynn Forest [|cffB02020Enemy|r]")
+    equal(render({ showCoordinates = false }), "Elwynn Forest [|cffFF8080Enemy|r]")
     kind = "friendly"
     Menubar.GetProfile, MenubarSkins = nil, previousSkins
+end)
+
+test("every automatic territory colour contrasts with light and dark surfaces", function()
+    local profile = { texture = "solid", background = { 0, 0, 0, 1 }, opacity = 1, textColor = { 1, 1, 1, 1 } }
+    Menubar.GetProfile = function() return profile end
+    local function luminance(hex)
+        local total = 0
+        for index, weight in ipairs({ 0.2126, 0.7152, 0.0722 }) do
+            local channel = tonumber(hex:sub(index * 2 - 1, index * 2), 16) / 255
+            channel = channel <= 0.04045 and channel / 12.92 or ((channel + 0.055) / 1.055) ^ 2.4
+            total = total + channel * weight
+        end
+        return total
+    end
+    for _, value in ipairs({ "sanctuary", "friendly", "hostile", "contested", "combat", "arena", "future-category" }) do
+        kind = value
+        profile.background = { 0, 0, 0, 1 }
+        local bright = assert(render():match("|cff(%x%x%x%x%x%x)"))
+        assert((luminance(bright) + 0.05) / 0.05 >= 4.5, value .. " is too dim on a dark bar")
+        profile.background = { 1, 1, 1, 1 }
+        local dark = assert(render():match("|cff(%x%x%x%x%x%x)"))
+        assert(1.05 / (luminance(dark) + 0.05) >= 4.5, value .. " is too pale on a light bar")
+        assert(bright ~= dark, value .. " must adapt with the surface")
+    end
+    kind, Menubar.GetProfile = "friendly", nil
+end)
+
+test("custom territory colours apply independently and ignore alpha", function()
+    local cases = {
+        { "sanctuary", "sanctuaryColor", "Sanctuary" }, { "friendly", "friendlyColor", "Friendly" },
+        { "hostile", "hostileColor", "Enemy" }, { "contested", "contestedColor", "Contested" },
+        { "combat", "combatColor", "Combat zone" }, { "arena", "arenaColor", "Free-for-all" },
+        { "future-category", "unknownColor", "Unknown" },
+    }
+    for _, sample in ipairs(cases) do
+        kind = sample[1]
+        local options = { showCoordinates = false, customStatusColors = true, [sample[2]] = { 0.2, 0.4, 0.6, 0 } }
+        local shown, first = render(options)
+        equal(shown, "Elwynn Forest [|cff336699" .. sample[3] .. "|r]")
+        local _, second = render({ showCoordinates = false, customStatusColors = true })
+        first.settings[sample[2]] = { 1, 0, 0, 1 }
+        provider.update(first); provider.update(second)
+        equal(first.text, "Elwynn Forest [|cffFF0000" .. sample[3] .. "|r]")
+        assert(second.text ~= first.text, "custom colours leaked across instances or into defaults")
+        first.settings.colorStatus = false
+        provider.update(first)
+        equal(first.text, "Elwynn Forest [" .. sample[3] .. "]")
+    end
+    kind = "friendly"
+end)
+
+test("invalid custom colours fall back and old settings still use automatic colours", function()
+    kind = "contested"
+    for _, invalid in ipairs({ false, "FFD966", restricted, {}, { 1, 2, 0 }, { 0 / 0, 0, 0 },
+        { math.huge, 0, 0 }, { restricted, 0, 0 }, { 0, -1, 0 } }) do
+        equal(render({ customStatusColors = true, contestedColor = invalid, showCoordinates = false }),
+            "Elwynn Forest [|cff806000Contested|r]")
+    end
+    local widget = { settings = { name = "zone", showStatus = true, colorStatus = true } }
+    function widget:SetText(value) self.text = value end
+    provider.update(widget)
+    equal(widget.text, "Elwynn Forest [|cff806000Contested|r]")
+    equal(widget.settings.contestedColor, nil)
+    kind = "friendly"
 end)
 
 test("zone subzone and combined names are selectable", function()
@@ -700,8 +764,9 @@ test("ownership fallback keeps display choices separate and stores no data in sa
         for _ = 1, 10 do provider.update(first); provider.update(second) end
         equal(first.text, "The Barrens [Friendly]")
         equal(second.text, "The Crossroads")
-        local allowed = { name = true, showCoordinates = true, decimals = true, showStatus = true, colorStatus = true }
-        for key in pairs(first.settings) do assert(allowed[key], "Do not persist client data or derived territory state") end
+        for key in pairs(first.settings) do
+            assert(provider.defaults[key] ~= nil, "Do not persist client data or derived territory state")
+        end
         equal(state.writes, 0)
     end)
 end)

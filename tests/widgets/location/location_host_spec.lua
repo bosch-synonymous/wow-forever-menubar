@@ -117,3 +117,82 @@ location.settings.showCoordinates = false
 tick()
 assert(location.width == location.label:GetStringWidth() + 8, "hidden coordinates still reserve space")
 print("PASS Location keeps adjacent widgets still for proportional coordinates and resizes with the font and content")
+
+local function equal(actual, expected)
+    assert(actual == expected, "expected " .. tostring(expected) .. ", got " .. tostring(actual))
+end
+local function control(caption)
+    for _, value in ipairs(Menubar.UI.window.controls) do
+        if value.caption == caption then return value end
+    end
+    error("Missing settings control: " .. caption)
+end
+local function ink()
+    assert(not location.failed, tostring(location.failed))
+    return assert(location.text:match("|cff(%x%x%x%x%x%x)"))
+end
+local lightThemes = { system7 = true, macos8 = true, macosx = true }
+status = "contested"
+for theme in pairs(MenubarModel.Themes) do
+    assert(MenubarModel.ApplyTheme(profile, theme))
+    profile.opacity = 1
+    Menubar:Rebuild()
+    equal(ink(), lightThemes[theme] and "806000" or "FFD966")
+    profile.opacity = 0
+    Menubar:Rebuild()
+    equal(ink(), lightThemes[theme] and "806000" or "FFD966")
+end
+profile.texture, profile.opacity, profile.textColor = "Custom\\Backdrop.tga", 1, { 1, 1, 1, 1 }
+Menubar:Rebuild(); equal(ink(), "FFD966")
+profile.textColor = { 0, 0, 0, 1 }
+Menubar:Rebuild(); equal(ink(), "806000")
+print("PASS Contested adapts across every theme, transparent bars and custom artwork")
+
+Menubar.UI:OpenWidget(location.id)
+local labels = { "Sanctuary", "Friendly", "Enemy", "Contested", "Combat zone", "Free-for-all", "Unknown" }
+for _, label in ipairs(labels) do assert(not control(label .. " colour"):IsEnabled()) end
+local blocked = control("Contested colour").scripts.OnClick
+blocked(); assert(not ColorPickerFrame:IsShown(), "automatic colours must disable custom picking")
+control("Use custom territory colours"):Click()
+equal(location.settings.customStatusColors, true)
+for _, label in ipairs(labels) do assert(control(label .. " colour"):IsEnabled()) end
+equal(ink(), "FFD966")
+control("Contested colour"):Click()
+assert(ColorPickerFrame:IsShown() and not ColorPickerFrame.info.hasOpacity, "status pickers must be RGB-only")
+ColorPickerFrame:SetColorRGB(0.2, 0.4, 0.6)
+equal(ink(), "336699"); equal(location.settings.contestedColor[4], 1)
+ColorPickerFrame:Cancel()
+equal(ink(), "FFD966")
+control("Contested colour"):Click()
+ColorPickerFrame:SetColorRGB(0.2, 0.4, 0.6)
+ColorPickerFrame:Hide()
+local savedColor = location.settings.contestedColor
+assert(MenubarModel.ApplyTheme(profile, "warcraftRed"))
+Menubar:Rebuild(); equal(ink(), "336699")
+Menubar.UI:OpenWidget(location.id)
+control("Use custom territory colours"):Click()
+equal(ink(), "FFD966"); equal(location.settings.contestedColor, savedColor)
+control("Use custom territory colours"):Click()
+equal(ink(), "336699")
+control("Contested colour"):Click()
+local stale = ColorPickerFrame.info.swatchFunc
+Menubar.UI:OpenSettings()
+ColorPickerFrame.red = 1
+stale(); equal(ink(), "336699")
+
+Menubar.UI:OpenWidget(location.id)
+control("Duplicate this widget"):Click()
+local copy = assert(Menubar.runtime[Menubar.UI.widgetID])
+assert(copy.id ~= location.id and copy.settings.contestedColor ~= savedColor, "duplicate must own its colour table")
+equal(copy.text:match("|cff(%x%x%x%x%x%x)"), "336699")
+control("Contested colour"):Click()
+ColorPickerFrame:SetColorRGB(1, 0, 0)
+equal(copy.text:match("|cff(%x%x%x%x%x%x)"), "FF0000")
+equal(ink(), "336699")
+control("Reset this widget's settings"):Click()
+equal(copy.settings.customStatusColors, false)
+equal(copy.text:match("|cff(%x%x%x%x%x%x)"), "FFD966")
+equal(ink(), "336699")
+assert(not ColorPickerFrame:IsShown())
+stale(); equal(ink(), "336699")
+print("PASS territory pickers preview, cancel, retain custom choices, duplicate independently and reset to automatic colours")

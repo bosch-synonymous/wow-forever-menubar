@@ -53,18 +53,18 @@ local function playerPosition(mapID)
 end
 
 local territories = {
-    sanctuary = { label = "Sanctuary", color = "26748D" },
-    friendly = { label = "Friendly", color = "287A36" },
-    hostile = { label = "Enemy", color = "B02020" },
-    contested = { label = "Contested", color = "806000" },
-    combat = { label = "Combat zone", color = "A04D00" },
-    arena = { label = "Free-for-all", color = "A02080" },
+    sanctuary = { key = "sanctuaryColor", label = "Sanctuary", color = "26748D", brightColor = "80D9F2" },
+    friendly = { key = "friendlyColor", label = "Friendly", color = "287A36", brightColor = "8BE99A" },
+    hostile = { key = "hostileColor", label = "Enemy", color = "B02020", brightColor = "FF8080" },
+    contested = { key = "contestedColor", label = "Contested", color = "806000", brightColor = "FFD966" },
+    combat = { key = "combatColor", label = "Combat zone", color = "A04D00", brightColor = "FFAD66" },
+    arena = { key = "arenaColor", label = "Free-for-all", color = "A02080", brightColor = "EF9DDE" },
 }
-local unknownTerritory = { label = "Unknown", color = "606060" }
+local unknownTerritory = { key = "unknownColor", label = "Unknown", color = "606060", brightColor = "C0C0C0" }
 
 -- Custom images and the world behind transparent bars have no fixed colour.
 -- For those, follow the player's chosen foreground as a contrast cue.
-local function friendlyColor()
+local function useBrightColors()
     local profile = Menubar.GetProfile and Menubar:GetProfile()
     if profile then
         local texture = profile.texture
@@ -72,17 +72,29 @@ local function friendlyColor()
         local knownSurface = texture == "solid" or texture == "dither" or texture == "theme"
         if knownSurface and background and profile.opacity * background[4] > 0.2 then
             if texture == "theme" and MenubarSkins and MenubarSkins.IsWarcraft(profile.theme) then
-                return "8BE99A" -- Warcraft artwork is dark; its profile swatch is a tint.
+                return true -- Warcraft artwork is dark; its profile swatch is a tint.
             end
             if 0.2126 * background[1] + 0.7152 * background[2] + 0.0722 * background[3] < 0.5 then
-                return "8BE99A"
+                return true
             end
         else
             local ink = profile.textColor
-            if 0.2126 * ink[1] + 0.7152 * ink[2] + 0.0722 * ink[3] >= 0.5 then return "8BE99A" end
+            if 0.2126 * ink[1] + 0.7152 * ink[2] + 0.0722 * ink[3] >= 0.5 then return true end
         end
     end
-    return territories.friendly.color
+    return false
+end
+
+local function statusColor(state, settings)
+    if settings.customStatusColors == true then
+        local color = settings[state.key]
+        if readable(color) and type(color) == "table"
+            and normalized(color[1]) and normalized(color[2]) and normalized(color[3]) then
+            return string.format("%02X%02X%02X", math.floor(color[1] * 255 + 0.5),
+                math.floor(color[2] * 255 + 0.5), math.floor(color[3] * 255 + 0.5))
+        end
+    end
+    return useBrightColors() and state.brightColor or state.color
 end
 
 local function readTerritory(method)
@@ -353,8 +365,7 @@ local function update(widget)
         if instance and state == unknownTerritory then
             status = instance
         elseif settings.colorStatus then
-            local color = state == territories.friendly and friendlyColor() or state.color
-            status = "|cff" .. color .. status .. "|r"
+            status = "|cff" .. statusColor(state, settings) .. status .. "|r"
         end
         suffix = " [" .. status .. "]"
     end
@@ -402,33 +413,46 @@ local function tooltip(widget, tip)
     if widget.locationMessage then tip:AddLine(widget.locationMessage, 0.65, 0.65, 0.65, true) end
 end
 
+local defaults = { name = "zone", showCoordinates = true, decimals = 1, showStatus = true,
+    colorStatus = true, customStatusColors = false }
+local settings = {
+    {
+        key = "name", label = "Location name", type = "select",
+        options = {
+            { value = "zone", label = "Zone" },
+            { value = "subzone", label = "Subzone (zone when unavailable)" },
+            { value = "both", label = "Zone and subzone" },
+        },
+    },
+    { key = "showCoordinates", label = "Show coordinates", type = "toggle" },
+    {
+        key = "decimals", label = "Coordinate precision", type = "select",
+        options = {
+            { value = 0, label = "Whole numbers" },
+            { value = 1, label = "One decimal place" },
+            { value = 2, label = "Two decimal places" },
+        },
+    },
+    { key = "showStatus", label = "Show territory classification", type = "toggle" },
+    { key = "colorStatus", label = "Colour territory classification", type = "toggle" },
+    { key = "customStatusColors", label = "Use custom territory colours", type = "toggle" },
+}
+for _, state in ipairs({ territories.sanctuary, territories.friendly, territories.hostile,
+    territories.contested, territories.combat, territories.arena, unknownTerritory }) do
+    local hex = state.brightColor
+    defaults[state.key] = { tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255,
+        tonumber(hex:sub(5, 6), 16) / 255, 1 }
+    settings[#settings + 1] = { key = state.key, label = state.label .. " colour", type = "color",
+        rgbOnly = true, enabledBy = "customStatusColors" }
+end
+
 Menubar:RegisterWidgetType({
     id = "location",
     retainOnDisable = true,
     name = "Location",
     clickHint = "Toggle map",
-    defaults = { name = "zone", showCoordinates = true, decimals = 1, showStatus = true, colorStatus = true},
-    settings = {
-        {
-            key = "name", label = "Location name", type = "select",
-            options = {
-                { value = "zone", label = "Zone" },
-                { value = "subzone", label = "Subzone (zone when unavailable)" },
-                { value = "both", label = "Zone and subzone" },
-            },
-        },
-        { key = "showCoordinates", label = "Show coordinates", type = "toggle" },
-        {
-            key = "decimals", label = "Coordinate precision", type = "select",
-            options = {
-                { value = 0, label = "Whole numbers" },
-                { value = 1, label = "One decimal place" },
-                { value = 2, label = "Two decimal places" },
-            },
-        },
-        { key = "showStatus", label = "Show territory classification", type = "toggle" },
-        { key = "colorStatus", label = "Colour territory classification", type = "toggle" },
-    },
+    defaults = defaults,
+    settings = settings,
     interval = 0.5,
     events = { "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA", "PLAYER_ENTERING_WORLD" },
     defaultPlacement = { bar = "top", alignment = "left", order = 1, sidebarOrder = 8 },

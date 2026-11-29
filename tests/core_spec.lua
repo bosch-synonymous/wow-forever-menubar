@@ -421,6 +421,8 @@ check("registration rejects invalid contracts before retaining a provider", func
         { settings = { { key = "n", label = "N", type = "number", max = -0.2, integer = true } } },
         { settings = { { key = "n", label = "N", type = "number", min = 0.2, max = 0.8, integer = true } } },
         { settings = { { key = "n", label = "N", type = "number", max = math.huge } } },
+        { settings = { { key = "c", label = "C", type = "color", rgbOnly = "yes" } } },
+        { settings = { { key = "c", label = "C", type = "color", enabledBy = "missing" } } },
         { settings = { { key = "s", label = "S", type = "select", options = { { label = "bad", value = {} } } } } },
         { settings = { { key = "same", label = "A", type = "text" }, { key = "same", label = "B", type = "text" } } },
         { settings = { { key = "n", label = "N", type = "number", enabledBy = "missing" } } },
