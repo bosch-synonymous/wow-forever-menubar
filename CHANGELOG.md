@@ -1,6 +1,9 @@
 # Changelog
 
-## 0.12.16 — Preview
+## 0.12.16
+
+- All Location territory colours adapt to light and dark bars, including brighter gold for Contested on dark backgrounds.
+- Adds a colour picker for each territory status under Location settings; custom colours are saved independently for each widget.
 
 - Location recognises Duskwood and other contested outdoor zones when the game omits their live PvP classification.
 
