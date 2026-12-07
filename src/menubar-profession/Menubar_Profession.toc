@@ -1,0 +1,10 @@
+## Interface: 16001
+## Title: Menubar: Professions
+## Notes: Watch a learned profession's skill progress on Menubar.
+## Author: bosch-synonymous
+## X-License: MIT
+## IconTexture: Interface\AddOns\Menubar\Media\Menubar.tga
+## Version: 0.1.0
+## Dependencies: Menubar
+
+Profession.lua

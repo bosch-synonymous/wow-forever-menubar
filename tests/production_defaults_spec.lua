@@ -208,6 +208,16 @@ local expected = {
             bar = "top",
             sidebarOrder = 13,
         },
+        {
+            enabled = true,
+            type = "profession",
+            settings = { professionID = 0, presentation = "text", gaugeWidth = 160, gaugeStyle = "theme",
+                showName = true, showPercent = true, showRank = false },
+            order = 4,
+            alignment = "left",
+            bar = "top",
+            sidebarOrder = 14,
+        },
     },
 }
 
@@ -218,7 +228,7 @@ for _, widget in ipairs(expected.widgets) do
 end
 
 local providers = { "ammo", "currency", "durability", "eyes", "location", "mail", "network",
-    "performance", "reputation", "social", "time", "volume", "xp" }
+    "performance", "profession", "reputation", "social", "time", "volume", "xp" }
 local repositories, addons = {}, {}
 local function exists(path)
     local file = io.open(path, "rb")
@@ -229,7 +239,7 @@ for _, id in ipairs(providers) do
     addons[id] = "Menubar_" .. (id == "xp" and "XP" or id:sub(1, 1):upper() .. id:sub(2))
     repositories[id] = _G["MENUBAR_" .. id:upper() .. "_ROOT"] or root
     if not exists(sourceDirectory(repositories[id], addons[id]) .. "/" .. addons[id] .. ".toc") then
-        print("SKIP production-default integration: supply all thirteen provider roots; missing " .. id)
+        print("SKIP production-default integration: supply all fourteen provider roots; missing " .. id)
         return
     end
 end
@@ -299,7 +309,7 @@ local function assertInitialLayout(f, character)
         assert(instance.settings ~= f.host.types[wanted.type].defaults, "Instance settings must be independent")
         equal(character.initializedTypes[wanted.type], true)
     end
-    local wantedGroups = { left = { "location", "reputation", "xp" }, center = { "eyes" },
+    local wantedGroups = { left = { "location", "reputation", "xp", "profession" }, center = { "eyes" },
         right = { "performance", "network", "mail", "ammo", "durability", "social", "currency", "volume", "time" } }
     for alignment, wanted in pairs(wantedGroups) do
         local actual = MenubarModel.ListWidgets(f.db, f.host.characterKey, "top", alignment)
@@ -308,7 +318,7 @@ local function assertInitialLayout(f, character)
     end
 end
 
-check("a fresh database loads the complete appearance and ordered settings for all thirteen providers", function()
+check("a fresh database loads the complete appearance and ordered settings for all fourteen providers", function()
     local f = fixture()
     contains(f.profile, expected.profile, "fresh appearance")
     assertInitialLayout(f, f.character)

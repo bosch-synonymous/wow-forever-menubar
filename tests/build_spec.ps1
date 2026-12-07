@@ -12,8 +12,9 @@ $socialSource = Join-Path $core 'src\menubar-social'
 $performanceSource = Join-Path $core 'src\menubar-performance'
 $mailSource = Join-Path $core 'src\menubar-mail'
 $durabilitySource = Join-Path $core 'src\menubar-durability'
+$professionSource = Join-Path $core 'src\menubar-profession'
 $builder = Join-Path $core 'tools\Build.ps1'
-New-Item -ItemType Directory -Path $coreSource, $timeSource, $socialSource, $performanceSource, $mailSource, $durabilitySource, (Split-Path -Parent $builder) -Force | Out-Null
+New-Item -ItemType Directory -Path $coreSource, $timeSource, $socialSource, $performanceSource, $mailSource, $durabilitySource, $professionSource, (Split-Path -Parent $builder) -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $repository 'tools\Build.ps1') -Destination $builder
 $validCoreToc = "## Interface: 16001`n## Version: 0.6.0`nCore.lua`n"
 Set-Content -LiteralPath (Join-Path $coreSource 'Menubar.toc') -Value $validCoreToc -NoNewline
@@ -28,6 +29,8 @@ Set-Content -LiteralPath (Join-Path $mailSource 'Menubar_Mail.toc') -Value "## I
 Set-Content -LiteralPath (Join-Path $mailSource 'Mail.lua') -Value '-- Packaging fixture only.'
 Set-Content -LiteralPath (Join-Path $durabilitySource 'Menubar_Durability.toc') -Value "## Interface: 16001`n## Dependencies: Menubar`nDurability.lua`n"
 Set-Content -LiteralPath (Join-Path $durabilitySource 'Durability.lua') -Value '-- Packaging fixture only.'
+Set-Content -LiteralPath (Join-Path $professionSource 'Menubar_Profession.toc') -Value "## Interface: 16001`n## Dependencies: Menubar`nProfession.lua`n"
+Set-Content -LiteralPath (Join-Path $professionSource 'Profession.lua') -Value '-- Packaging fixture only.'
 $distributionFiles = @(
     (Join-Path $core 'LICENSE'), (Join-Path $core 'README.md'), (Join-Path $core 'CHANGELOG.md')
 )
@@ -45,7 +48,7 @@ function Assert-That([bool]$Condition, [string]$Message) {
 }
 function Source-Hashes {
     $result = @{}
-    foreach ($source in @($coreSource, $timeSource, $socialSource, $performanceSource, $mailSource, $durabilitySource)) {
+    foreach ($source in @($coreSource, $timeSource, $socialSource, $performanceSource, $mailSource, $durabilitySource, $professionSource)) {
         foreach ($file in Get-ChildItem -LiteralPath $source -File -Recurse) {
             $result[$file.FullName] = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
         }
@@ -155,6 +158,12 @@ Assert-SourcesUnchanged $before
 $mailDurabilityOutput = Join-Path $fixture 'mail-durability-mixed-case'
 & $builder -Widgets @('Mail', 'mail', 'MAIL', 'Durability', 'durability', 'DURABILITY', 'Performance', 'Time') -OutputDirectory $mailDurabilityOutput | Out-Null
 Check-Package $mailDurabilityOutput @('Mail', 'Durability', 'Performance', 'Time')
+Assert-SourcesUnchanged $before
+
+# The new provider must be recognized, canonicalized and packaged with its TOC.
+$professionOutput = Join-Path $fixture 'profession-mixed-case'
+& $builder -Widgets @('Profession', 'profession', 'PROFESSION', 'Time') -OutputDirectory $professionOutput | Out-Null
+Check-Package $professionOutput @('Profession', 'Time')
 Assert-SourcesUnchanged $before
 
 # Updating all selected loader declarations is sufficient for a later interface;

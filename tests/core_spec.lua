@@ -457,6 +457,31 @@ check("numeric dependencies allow forward toggle references in an owned declarat
     equal(host.types.time.settings[1].enabledBy, "custom")
 end)
 
+check("select dependencies validate their value and retain an owned declaration", function()
+    local function fields(value, target, kind)
+        return {
+            { key = "amount", label = "Amount", type = "number", enabledBy = target or "mode", enabledValue = value },
+            { key = "mode", label = "Mode", type = kind or "select", options = {
+                { value = "gauge", label = "Gauge" }, { value = false, label = "Off" },
+            } },
+        }
+    end
+    for _, declaration in ipairs({ fields("unknown"), fields({}), fields(math.huge), fields("gauge", "missing"),
+        fields("gauge", "mode", "toggle"), fields("gauge", "amount"),
+        { { key = "n", label = "N", type = "number", enabledValue = "gauge" } },
+    }) do
+        local host = fixture(nil)
+        equal(pcall(host.RegisterWidgetType, host, clockDefinition({ settings = declaration })), false)
+        equal(host.types.time, nil)
+    end
+    for _, value in ipairs({ "gauge", false }) do
+        local host = fixture(nil); local declaration = fields(value)
+        host:RegisterWidgetType(clockDefinition({ settings = declaration }))
+        declaration[1].enabledValue = "changed"
+        equal(host.types.time.settings[1].enabledValue, value)
+    end
+end)
+
 check("default sidebar rank and per-group position remain independent with unranked and opt-out providers", function()
     local host = fixture(nil, {
         { id = "z-first", name = "First", defaultPlacement = { bar = "top", alignment = "right", sidebarOrder = 1, order = 2 } },

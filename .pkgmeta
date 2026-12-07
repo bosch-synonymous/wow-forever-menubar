@@ -29,6 +29,7 @@ move-folders:
   Menubar/src/menubar-mail: Menubar_Mail
   Menubar/src/menubar-network: Menubar_Network
   Menubar/src/menubar-performance: Menubar_Performance
+  Menubar/src/menubar-profession: Menubar_Profession
   Menubar/src/menubar-reputation: Menubar_Reputation
   Menubar/src/menubar-social: Menubar_Social
   Menubar/src/menubar-time: Menubar_Time

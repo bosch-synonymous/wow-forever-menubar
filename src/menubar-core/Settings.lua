@@ -594,7 +594,7 @@ function UI:OpenChoiceMenu(widget, key, title)
     return opened ~= nil
 end
 
-function UI:Select(caption, current, options, apply)
+function UI:Select(caption, current, options, apply, canEdit)
     if not public(current) then current = nil end
     local row = self:Row(caption)
     local control = self:Acquire("dropdown", function()
@@ -605,7 +605,11 @@ function UI:Select(caption, current, options, apply)
     mark(control, caption, "select")
     control:SetSize(self:GetControlWidth(), 26)
     control:SetPoint("RIGHT", row, "RIGHT")
+    local enabled = not canEdit or canEdit()
+    control:SetEnabled(enabled)
+    row.Label:SetFontObject(enabled and GameFontNormal or GameFontDisable)
     local active = controlSession(self, control)
+    local function editable() return active() and (not canEdit or canEdit()) end
     local function choices()
         local source = options
         if not public(source) then return {} end
@@ -620,7 +624,7 @@ function UI:Select(caption, current, options, apply)
     for _, option in ipairs(available) do if option.value == current then fallback = option.label; break end end
     control:SetDefaultText(fallback)
     control:SetupMenu(function(_, root)
-        if not active() then return end
+        if not editable() then return end
         local token = {}
         control.menubarMenuToken = token
         local listed = choices()
@@ -631,9 +635,9 @@ function UI:Select(caption, current, options, apply)
             local value = option.value
             if option.group and group ~= option.group then root:CreateTitle(option.group); group = option.group end
             root:CreateRadio(option.label, function() return active() and current == value end, function()
-                if not active() or control.menubarMenuToken ~= token or not control:IsMenuOpen() then return end
+                if not editable() or control.menubarMenuToken ~= token or not control:IsMenuOpen() then return end
                 local fresh = choices()
-                if not active() or control.menubarMenuToken ~= token or not control:IsMenuOpen() then return end
+                if not editable() or control.menubarMenuToken ~= token or not control:IsMenuOpen() then return end
                 control.menubarMenuToken = nil
                 for _, choice in ipairs(fresh) do
                     if choice.value == value then apply(value); self:Redraw(); return end
@@ -1163,7 +1167,9 @@ function UI:OpenWidget(id)
                 local value = instance.settings[field.enabledBy]
                 if not public(value) then return false end
                 if value == nil then value = definition.defaults and definition.defaults[field.enabledBy] end
-                return public(value) and value == true
+                local expected = field.enabledValue
+                if expected == nil then expected = true end
+                return public(value) and value == expected
             end
             if field.type == "select" then
                 local source = field.options
@@ -1171,7 +1177,7 @@ function UI:OpenWidget(id)
                     if type(source) == "function" then return source(instance.settings) end
                     return source or {}
                 end
-                self:Select(field.label, current, options, function(value) setting(key, value) end)
+                self:Select(field.label, current, options, function(value) setting(key, value) end, canEdit)
             elseif field.type == "toggle" then self:Toggle(field.label, current, function(value) setting(key, value) end)
             elseif field.type == "number" then
                 if not number(current) then current = definition.defaults and definition.defaults[key] end

@@ -1,6 +1,6 @@
 # Working on Menubar
 
-The core and all thirteen official widgets are in this repository. Each folder under `src/` is a separate WoW addon. The builder maps `src/menubar-core` to installed `Menubar`, and `src/menubar-<widget>` to `Menubar_<Widget>`. Source folder names are separate from installed addon names; TOC filenames and runtime asset paths keep their existing identities.
+The core and all fourteen official widgets are in this repository. Each folder under `src/` is a separate WoW addon. The builder maps `src/menubar-core` to installed `Menubar`, and `src/menubar-<widget>` to `Menubar_<Widget>`. Source folder names are separate from installed addon names; TOC filenames and runtime asset paths keep their existing identities.
 
 Read [Menubar conventions](guidance/menubar-development.md) and the [WoW production guide](guidance/wow-addon-production.md) before substantial changes. They cover widget integration, presentation, saved settings and release verification.
 

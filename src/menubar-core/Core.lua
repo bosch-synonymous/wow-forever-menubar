@@ -239,13 +239,30 @@ local function validateSettings(settings)
 
     end
 
-    -- Numeric and colour controls may depend on a toggle declared anywhere in this list.
+    -- Dependent controls can follow a toggle or a particular select value.
     for _, field in ipairs(settings) do
-        assert(public(field.enabledBy), "Menubar: enabledBy must be public")
+        assert(public(field.enabledBy) and public(field.enabledValue), "Menubar: setting dependency must be public")
+        assert(field.enabledValue == nil or field.enabledBy ~= nil, "Menubar: enabledValue requires enabledBy")
         if field.enabledBy ~= nil then
-            assert((field.type == "number" or field.type == "color") and nonempty(field.enabledBy),
-                "Menubar: enabledBy requires a numeric or colour setting and toggle key")
-            assert(keys[field.enabledBy] and keys[field.enabledBy].type == "toggle", "Menubar: enabledBy must reference a toggle setting")
+            assert((field.type == "number" or field.type == "color" or field.type == "select") and nonempty(field.enabledBy),
+                "Menubar: enabledBy requires a numeric, colour or select setting and dependency key")
+            local dependency = keys[field.enabledBy]
+            if field.enabledValue == nil then
+                assert(dependency and dependency.type == "toggle", "Menubar: enabledBy must reference a toggle setting")
+            else
+                assert(dependency and dependency ~= field and dependency.type == "select",
+                    "Menubar: enabledValue requires a select dependency")
+                local kind = type(field.enabledValue)
+                assert(kind == "string" or kind == "boolean" or (kind == "number" and finite(field.enabledValue)),
+                    "Menubar: invalid enabledValue")
+                if type(dependency.options) == "table" then
+                    local found = false
+                    for _, option in ipairs(dependency.options) do
+                        if option.value == field.enabledValue then found = true; break end
+                    end
+                    assert(found, "Menubar: enabledValue must match a dependency option")
+                end
+            end
         end
     end
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Gauge width and style are disabled in text mode for Professions, XP and Reputation, while retaining their saved choices.
+- Adds Professions: choose a learned profession from settings or its left-click picker, and show its icon or a themed gauge with optional name, percentage and trained rank.
+
 ## 0.12.16
 
 - All Location territory colours adapt to light and dark bars, including brighter gold for Contested on dark backgrounds.

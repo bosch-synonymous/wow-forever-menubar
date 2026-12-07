@@ -185,8 +185,9 @@ Menubar:RegisterWidgetType({
         { key = "presentation", label = "Presentation", type = "select", options = {
             { value = "gauge", label = "Fillable gauge" }, { value = "text", label = "Text" },
         } },
-        { key = "gaugeWidth", label = "Gauge width", type = "number", min = 80, max = 400, integer = true },
-        { key = "gaugeStyle", label = "Gauge style", type = "select", options = {
+        { key = "gaugeWidth", label = "Gauge width", type = "number", min = 80, max = 400, integer = true,
+            enabledBy = "presentation", enabledValue = "gauge" },
+        { key = "gaugeStyle", label = "Gauge style", type = "select", enabledBy = "presentation", enabledValue = "gauge", options = {
             { value = "theme", label = "Theme default" },
             { value = "square", label = "Square" }, { value = "warcraft", label = "Warcraft" },
         } },

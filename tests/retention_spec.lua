@@ -3,7 +3,7 @@ local sourceDirectory = dofile((REPO_ROOT or ".") .. "/tests/source_paths.lua")
 -- it does not emulate WoW's allocator, renderer, combat restrictions or taint.
 local root = REPO_ROOT or "."
 local providers = { "ammo", "currency", "durability", "eyes", "location", "mail", "network",
-    "performance", "reputation", "social", "time", "volume", "xp" }
+    "performance", "profession", "reputation", "social", "time", "volume", "xp" }
 local addons, repositories = {}, {}
 local function exists(path)
     local file = io.open(path, "rb"); if not file then return false end
@@ -14,7 +14,7 @@ for _, id in ipairs(providers) do
     addons[id] = "Menubar_" .. name
     repositories[id] = _G["MENUBAR_" .. id:upper() .. "_ROOT"] or root
     if not exists(sourceDirectory(repositories[id], addons[id]) .. "/" .. addons[id] .. ".toc") then
-        print("SKIP first-party retention integration: supply all thirteen provider repositories; missing " .. id)
+        print("SKIP first-party retention integration: supply all fourteen provider repositories; missing " .. id)
         return
     end
 end
