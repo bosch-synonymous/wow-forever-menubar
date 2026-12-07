@@ -21,6 +21,10 @@
 			"path": "src/menubar-ammo"
 		},
 		{
+			"name": "menubar-classic",
+			"path": "src/menubar-classic"
+		},
+		{
 			"name": "menubar-currency",
 			"path": "src/menubar-currency"
 		},
@@ -47,6 +51,10 @@
 		{
 			"name": "menubar-performance",
 			"path": "src/menubar-performance"
+		},
+		{
+			"name": "menubar-profession",
+			"path": "src/menubar-profession"
 		},
 		{
 			"name": "menubar-reputation",
