@@ -57,3 +57,5 @@ htmlcov/
 .DS_Store
 Thumbs.db
 Desktop.ini
+AGENTS.md
+guidance/
