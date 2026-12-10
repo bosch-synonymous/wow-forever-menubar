@@ -70,6 +70,7 @@ function Region:SetClampRectInsets(...) self.clampRectInsets = { ... } end
 function Region:GetClampRectInsets() return unpack(self.clampRectInsets or { 0, 0, 0, 0 }) end
 function Region:SetPoint(...) self.points[#self.points + 1] = { ... } end
 function Region:GetPoint(index) return unpack(self.points[index or 1] or {}) end
+function Region:GetNumPoints() return #self.points end
 function Region:ClearAllPoints() self.points, self.allPoints = {}, nil end
 function Region:SetAllPoints(other) self.allPoints = other or self.parent end
 function Region:SetFrameStrata(value) self.strata = value end
@@ -83,6 +84,12 @@ function Region:GetEffectiveAlpha()
 end
 function Region:SetParent(parent) self.parent = parent end
 function Region:GetParent() return self.parent end
+function Region:GetChildren()
+    local result = {}
+    for _, frame in ipairs(Stub.frames) do if frame:GetParent() == self then result[#result+1] = frame end end
+    return unpack(result)
+end
+function Region:IsMouseEnabled() return self.mouseEnabled ~= false end
 function Region:GetObjectType() return self.kind end
 function Region:SetScript(name, handler) self.scripts[name] = handler end
 function Region:GetScript(name) return self.scripts[name] end
@@ -100,8 +107,9 @@ function Region:RegisterEvent(event)
     return true
 end
 function Region:IsEventRegistered(event) return self.events ~= nil and self.events[event] == true end
+function Region:UnregisterEvent(event) if self.events then self.events[event] = nil end end
 function Region:RegisterForClicks(...) self.clicks = { ... } end
-function Region:RegisterForDrag() end
+function Region:RegisterForDrag(...) self.dragButtons = {...} end
 function Region:EnableMouse(enabled) self.mouseEnabled = enabled ~= false end
 function Region:EnableMouseWheel(enabled) self.mouseWheelEnabled = enabled ~= false end
 function Region:SetEnabled(enabled) self.enabled = enabled ~= false end
@@ -245,7 +253,7 @@ function Region:SetText(value)
     if self.Text then self.Text:SetText(self.textValue) end
 end
 function Region:GetText() return self.textValue or (type(self.text) == "string" and self.text) or "" end
-function Region:GetStringWidth()
+function Region:GetUnboundedStringWidth()
     local text = self:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
     local iconWidth = 0
     local function measureIcon(body)
@@ -256,6 +264,16 @@ function Region:GetStringWidth()
     end
     local plain = text:gsub("|T(.-)|t", measureIcon):gsub("|A(.-)|a", measureIcon)
     return #plain * (self.fontSize or 12) / 2 + iconWidth
+end
+function Region:GetStringWidth()
+    local full = self:GetUnboundedStringWidth()
+    -- A native one-line FontString reports its displayed (possibly truncated)
+    -- extent here, not the width needed for the full original text.
+    if self.maxLines == 1 and self.width and self.width > 0 then return math.min(full, self.width) end
+    return full
+end
+function Region:IsTruncated()
+    return self.maxLines == 1 and self.width and self.width > 0 and self:GetUnboundedStringWidth() > self.width or false
 end
 function Region:GetStringHeight() return math.max(1, math.ceil(#self:GetText() / 75)) * (self.fontSize or 12) end
 function Region:GetTextColor() return unpack(self.textColor or { 1, 1, 1, 1 }) end
@@ -648,6 +666,12 @@ function Stub.Install()
     end
     function Description:CreateTitle(text) self.title = text end
     function Description:CreateDivider() end
+    function Description:SetEnabled(value) self.isEnabled = value end
+    function Description:SetOnEnter(callback) self.onEnter = callback end
+    function Description:IsEnabled()
+        if type(self.isEnabled) == "function" then return self.isEnabled(self) end
+        return self.isEnabled ~= false
+    end
     function Description:SetScrollMode(height) self.scrollHeight = height end
     function Description:CreateButton(text, callback, data)
         local root = self.root or self
@@ -683,6 +707,10 @@ function Stub.Install()
         local child = setmetatable({ kind = "Frame", children = {}, initializers = {}, root = self.root or self }, Description)
         self.children[#self.children + 1] = child
         return child
+    end
+    function Description:AddResetter(callback)
+        self.resetters = self.resetters or {}
+        self.resetters[#self.resetters + 1] = callback
     end
     function Description:AddInitializer(callback)
         self.initializers = self.initializers or {}

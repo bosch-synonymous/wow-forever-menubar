@@ -29,6 +29,7 @@ class GeneratorPathsTests(unittest.TestCase):
         tools = (
             ("tools/generate_icon.py", "Menubar", "Media"),
             ("tools/generate_theme_icons.py", "Menubar", "Media/ThemeIcons"),
+            ("tools/generate_game_icons.py", "Menubar", "Media/GameMenu"),
             ("tools/generate_popup_art.py", "Menubar", "Media/Popup"),
             ("tools/widgets/durability/generate_hammer.py", "Menubar_Durability", "Media"),
             ("tools/widgets/eyes/generate_assets.py", "Menubar_Eyes", "Assets"),

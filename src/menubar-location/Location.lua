@@ -153,6 +153,46 @@ local function zoneAtPosition(continentID, data)
     return canonical
 end
 
+-- Area names are localized by the client and stable for the UI session. Keep
+-- only successful name reads; a temporarily missing name can recover later.
+local localizedAreas = setmetatable({}, { __mode = "k" })
+local function areaWithin(area, ancestor, index, limit)
+    for _ = 1, limit do
+        if not area then return false end
+        if area.areaID == ancestor or area.parentAreaID == ancestor then return true end
+        area = index[area.parentAreaID]
+    end
+    return false
+end
+
+local function namedSubarea(data, mapID, name, ancestor)
+    local records = data.subareas and data.subareas[mapID]
+    if not records or not name then return nil end
+    local cache = localizedAreas[records]
+    if not cache or cache.getter ~= C_Map.GetAreaInfo then
+        cache = { getter = C_Map.GetAreaInfo, names = {}, index = {} }
+        for _, area in ipairs(records) do cache.index[area.areaID] = area end
+        localizedAreas[records] = cache
+    end
+    local selected
+    for _, area in ipairs(records) do
+        if areaWithin(area, ancestor, cache.index, #records) then
+            local localized = cache.names[area.areaID]
+            if not localized then
+                localized = call(C_Map.GetAreaInfo, area.areaID)
+                if type(localized) == "string" and localized ~= "" then cache.names[area.areaID] = localized end
+            end
+            if localized == name then
+                if selected and (selected.owner ~= area.owner or selected.classification ~= area.classification) then
+                    return nil, "ambiguous-area"
+                end
+                selected = selected or area
+            end
+        end
+    end
+    return selected
+end
+
 local function regionalTerritory(instance)
     local data = _G.MenubarLocationTerritories
     if type(data) ~= "table" then return nil, "data-unavailable" end
@@ -181,11 +221,25 @@ local function regionalTerritory(instance)
     end
     if not mapMatches(info, mapID, 3) then return nil, "map-identity" end
     local name = call(C_Map.GetAreaInfo, entry.areaID)
-    -- Direct maps need the exact current zone name. A spatially resolved zone
-    -- can instead surround a differently named cave, with its identity checked above.
+    -- Validate the map's canonical localized area before accepting its own name
+    -- or a generated descendant. Spatially resolved caves can retain their names.
     if type(name) ~= "string" or name == "" or info.name ~= name then return nil, "area-name" end
-    if not spatial and textFrom(GetRealZoneText) ~= name then return nil, "zone-name" end
-    return entry
+    local zone = textFrom(GetRealZoneText)
+    local region, reason = entry
+    if zone ~= name then
+        region, reason = namedSubarea(data, mapID, zone, entry.areaID)
+        if reason then return nil, reason end
+        if not region and not spatial then return nil, "zone-name" end
+        region = region or entry -- Preserve verified surrounding-zone resolution for caves.
+    end
+    local subzone = textFrom(GetSubZoneText)
+    if subzone and subzone ~= zone then
+        local area
+        area, reason = namedSubarea(data, mapID, subzone, region.areaID)
+        if reason then return nil, reason end
+        region = area or region
+    end
+    return region, nil, mapID
 end
 
 local function territory(instance)
@@ -219,17 +273,18 @@ local function territory(instance)
     if not result.faction and not result.factionRestricted and result.subzonePvP ~= true and not result.subzonePvPRestricted then
         local player = playerFaction()
         if player then
-            local region, reason = regionalTerritory(instance)
+            local region, reason, mapID = regionalTerritory(instance)
             result.fallbackReason = reason
             if region then
+                result.mapID, result.areaID = mapID, region.areaID
                 local owner = region.owner
                 if owner == "Horde" or owner == "Alliance" then
                     result.state = owner == player and territories.friendly or territories.hostile
                     local localized = _G["FACTION_" .. string.upper(owner)]
                     result.faction = readable(localized) and type(localized) == "string" and localized ~= "" and localized or owner
                     result.source = "clientData"
-                elseif region.classification == "contested" then
-                    result.state = territories.contested
+                elseif territories[region.classification] then
+                    result.state = territories[region.classification]
                     result.source = "regionalData"
                 else
                     result.fallbackReason = "unverified-territory"

@@ -48,6 +48,8 @@ Model.DefaultProfile = {
     themeTextSettings = {},
     padding = 8,
     spacing = 12,
+    hideMicroMenu = false,
+    gameMenuColourIcons = false,
 }
 
 Model.Themes = {
@@ -156,9 +158,11 @@ end
 local themeTextFields = {
     font = true, fontSize = true, fontStyle = true, textColor = true, textShadow = true,
     opacity = true, popupOpacity = true, popupText = true,
+    gameMenuColourIcons = true,
 }
 
 local function normalizeThemeText(settings, defaults)
+    settings.gameMenuColourIcons = settings.gameMenuColourIcons == true
     settings.font = nonemptyString(settings.font) and settings.font or defaults.font or themeTextDefaults.font
     settings.fontSize = number(settings.fontSize, defaults.fontSize or themeTextDefaults.fontSize, 8, 48, true)
     settings.fontStyle = fontStyles[settings.fontStyle] and settings.fontStyle or defaults.fontStyle or themeTextDefaults.fontStyle
@@ -237,6 +241,7 @@ function Model.NormalizeProfile(profile)
     end
     profile.themeTextSettings = memory
     profile.coreMenuBar = validPlacements[profile.coreMenuBar] and profile.coreMenuBar or "both"
+    profile.hideMicroMenu = profile.hideMicroMenu == true
     profile.roundedCorners = profile.roundedCorners ~= false
     profile.background = color(profile.background, defaults.background)
     profile.topLine = color(profile.topLine, defaults.topLine)

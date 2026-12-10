@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: Menubar: Classic Buttons
+## Notes: Independent Character, Spellbook, Quest Log and other classic game-menu buttons for Menubar.
+## Author: bosch-synonymous
+## X-License: MIT
+## Version: 0.1.1
+## Dependencies: Menubar
+
+Classic.lua

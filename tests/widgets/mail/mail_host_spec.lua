@@ -148,7 +148,8 @@ check("plain clicking is quiet and native Menubar interactions remain available"
     widget.frame:Click("RightButton"); equal(f.host.UI.widgetID, widget.id)
     widget.frame.scripts.OnEnter(widget.frame); equal(GameTooltip:GetOwner(), widget.frame)
     equal(GameTooltip.lines[1][1], "Mail")
-    equal(GameTooltip.lines[#GameTooltip.lines][1], "Shift-left-click: menu   Right-click: settings")
+    equal(GameTooltip.lines[#GameTooltip.lines-1][1], "Shift-left-click: menu   Right-click: settings")
+    equal(GameTooltip.lines[#GameTooltip.lines][1], "Ctrl + left-drag: move")
 end)
 
 check("a rejected glyph falls back to text without a button plate", function()

@@ -262,6 +262,7 @@ local function interactionHints(tip, definition, failed)
     actions[#actions + 1] = leftGesture(left, true) .. ": menu"
     actions[#actions + 1] = (right or "Right-click") .. ": settings"
     tip:AddLine(table.concat(actions, "   "), 0.65, 0.65, 0.65, true)
+    if Host.CAPABILITIES.dragReorder then tip:AddLine("Ctrl + left-drag: move", .65, .65, .65) end
 end
 
 local function beginTooltip(owner, anchor)
@@ -280,6 +281,22 @@ function UI:HideWidgetTooltip(owner)
     local tip = self.activeTooltip
     if tip and tip:GetOwner() == self.tooltipOwner then tip:Hide() end
     self.activeTooltip, self.tooltipOwner = nil, nil
+end
+
+function UI:ShowWidgetTooltip(widget)
+    if self.dragSession then return end
+    local frame, instance, definition = widget.frame, widget.instance, widget.definition
+    local tip = beginTooltip(frame, Host:EffectiveBar(instance) == "bottom" and "ANCHOR_TOP" or "ANCHOR_BOTTOM")
+    if widget.failed then
+        tip:AddLine("Widget error")
+        tip:AddLine(widget.failed, 1, 0.5, 0.5, true)
+    elseif not definition then
+        tip:AddLine(instance.type .. " is unavailable")
+        tip:AddLine("Enable its addon and restart the game. Your settings are kept.", 1, 1, 1, true)
+    else Host:Call(widget, "tooltip", tip) end
+    tip:AddLine(" ")
+    interactionHints(tip, definition, widget.failed)
+    showTooltip(tip)
 end
 
 function UI:StylePopupLabel(label, muted)
@@ -620,14 +637,58 @@ function UI:AddWidgetMenu(root, barName, isCurrent)
     local function current() return scope() and (not isCurrent or isCurrent()) end
     local definitions = sortedTypes()
     if #definitions == 0 then root:CreateTitle("Install a Menubar widget addon to add content."); return end
+    local entries, groups = {}, {}
     for _, definition in ipairs(definitions) do
+        if definition.addGroup then
+            local group = groups[definition.addGroup]
+            if not group then
+                group = {name = definition.addGroup, members = {}}
+                groups[definition.addGroup] = group; entries[#entries+1] = group
+            end
+            group.members[#group.members+1] = definition
+        else entries[#entries+1] = {name = definition.name, definition = definition} end
+    end
+    table.sort(entries, function(a, b) return a.name < b.name end)
+    local function addOne(parent, definition, label)
         local typeID = definition.id
-        root:CreateButton(definition.name, menuAction(function()
+        parent:CreateButton(label or definition.name, menuAction(function()
             return current() and Host.types[typeID] == definition
         end, function()
             local instance = Host:AddWidget(typeID, barName)
             if instance then self:OpenWidget(instance.id) end
         end))
+    end
+    for _, entry in ipairs(entries) do
+        if not entry.members then addOne(root, entry.definition)
+        else
+            local members, ids = entry.members, {}
+            table.sort(members, function(a, b)
+                local left, right = a.addOrder or math.huge, b.addOrder or math.huge
+                if left ~= right then return left < right end
+                if a.name ~= b.name then return a.name < b.name end
+                return a.id < b.id
+            end)
+            for _, definition in ipairs(members) do ids[#ids+1] = definition.id end
+            local function groupCurrent()
+                if not current() then return false end
+                for _, definition in ipairs(members) do if Host.types[definition.id] ~= definition then return false end end
+                return true
+            end
+            local submenu = root:CreateButton(entry.name)
+            local function refreshSidebar()
+                if self.window and self.window:IsVisible() then self:RenderSidebar() end
+            end
+            local add = submenu:CreateButton("Add all missing buttons", menuAction(groupCurrent, function()
+                Host:AddMissingWidgetGroup(ids, barName); refreshSidebar()
+            end))
+            add:SetEnabled(function() return groupCurrent() and Host:HasMissingWidgetGroup(ids) end)
+            local arrange = submenu:CreateButton("Arrange buttons together", menuAction(groupCurrent, function()
+                Host:ArrangeWidgetGroup(ids, barName); refreshSidebar()
+            end))
+            arrange:SetEnabled(function() return groupCurrent() and Host:HasWidgetGroup(ids) end)
+            submenu:CreateDivider()
+            for _, definition in ipairs(members) do addOne(submenu, definition, definition.addLabel) end
+        end
     end
 end
 
@@ -710,11 +771,16 @@ function UI:BarMenu(owner, barName)
     if barMenuIsOpen(owner) then self:CloseBarMenu(); return end
     context(owner, function(root, token)
         local current = menuScope(token)
-        root:CreateTitle("Menubar")
-        root:CreateButton("Settings", menuAction(current, function() self:OpenSettings() end))
-        local add = root:CreateButton("Add widget")
+        local controls = root
+        if Host.GameMenu then
+            Host.GameMenu:Populate(root, current, menuAction)
+            root:CreateDivider()
+            controls = root:CreateButton("Menubar")
+        else root:CreateTitle("Menubar") end
+        controls:CreateButton("Settings", menuAction(current, function() self:OpenSettings() end))
+        local add = controls:CreateButton("Add widget")
         self:AddWidgetMenu(add, barName, current)
-        local placement = root:CreateButton("Show bars")
+        local placement = controls:CreateButton("Show bars")
         for _, option in ipairs({ { "top", "Top" }, { "bottom", "Bottom" }, { "both", "Both" } }) do
             local value = option[1]
             placement:CreateRadio(option[2], function() return current() and Host:GetProfile().placement == value end,
@@ -735,7 +801,9 @@ function UI:UpdateBars()
         if not bar then
             bar = CreateFrame("Button", nil, UIParent)
             Host.bars[name] = bar
-            bar:SetFrameStrata("MEDIUM")
+            -- Keep the strip and its widgets below normal HUD controls. Native
+            -- action bars have different frame levels within MEDIUM strata.
+            bar:SetFrameStrata("LOW")
             bar:SetFrameLevel(20)
             bar.surface = CreateFrame("Frame", nil, bar)
             bar.surface:SetFrameLevel(bar:GetFrameLevel() - 1)
@@ -780,7 +848,7 @@ function UI:UpdateBars()
                         end
                     end
                 end)
-            end)
+            end, true)
             controlTooltip(bar.overflow, name, "More widgets", "The rest of your bar, close at hand.", "widgets")
             bar.overflow:RegisterForClicks("LeftButtonUp", "RightButtonUp")
             bar.empty = label(bar, "Add a widget from the menu", 12)
@@ -898,6 +966,7 @@ function UI:UpdateBars()
         local r, g, b, a = bar.menu.Label:GetTextColor()
         for _, region in ipairs(bar.menu.icon) do region:SetColorTexture(r, g, b, a) end
     end
+    if Host.GameMenu then Host.GameMenu:UpdateNative() end
 end
 
 function UI:CreateWidget(instance, previous)
@@ -935,8 +1004,14 @@ function UI:CreateWidget(instance, previous)
         function widget:GuardCallback(handler) return Host:GuardCallback(self, handler, false) end
         function widget:MenuCallback(handler) return Host:GuardCallback(self, handler, true) end
         function widget:OpenChoiceMenu(key, title) return Host.UI:OpenChoiceMenu(self, key, title) end
+        function widget:SetGameMenuAction(id) return Host.GameMenu:SetWidgetAction(self, id) end
+        function widget:GetGameMenuActionInfo() return Host.GameMenu:WidgetInfo(self) end
         widget.JiggleIcon, widget.JiggleIcons, widget.StopIconJiggle = jiggleIcon, jiggleIcons, stopIconJiggle
-        frame:SetScript("OnHide", function() stopIconJiggle(widget) end)
+        frame:SetScript("OnHide", function()
+            stopIconJiggle(widget)
+            if Host.UI.CancelWidgetDragFor then Host.UI:CancelWidgetDragFor(widget) end
+            if Host.GameMenu and Host.GameMenu.HideWidgetAction then Host.GameMenu:HideWidgetAction(widget) end
+        end)
         MenubarGauge.Attach(widget, function(value) font(value.label) end)
     end
     -- Keep the public full-height interaction frame unchanged. Visual content
@@ -967,6 +1042,7 @@ function UI:CreateWidget(instance, previous)
     font(widget.label)
     widget:SetText(widget.text or "")
     widget.frame:SetScript("OnClick", function(frame, mouseButton)
+        if mouseButton == "LeftButton" and (widget._menubarDragClick or (self.DragModifierDown and self:DragModifierDown())) then return end
         if mouseButton == "RightButton" then self:OpenWidget(instance.id)
         elseif mouseButton == "LeftButton" then
             if shiftDown() then self:WidgetMenu(frame, instance)
@@ -974,23 +1050,17 @@ function UI:CreateWidget(instance, previous)
         end
     end)
     widget.frame:EnableMouseWheel(definition and type(definition.mouseWheel) == "function" or false)
-    widget.frame:SetScript("OnMouseWheel", function(_, delta) Host:Call(widget, "mouseWheel", delta) end)
+    widget.frame:SetScript("OnMouseWheel", function(_, delta)
+        if not self.dragSession then Host:Call(widget, "mouseWheel", delta) end
+    end)
     widget.frame:SetScript("OnEnter", function(frame)
-        local tip = beginTooltip(frame, Host:EffectiveBar(instance) == "bottom" and "ANCHOR_TOP" or "ANCHOR_BOTTOM")
-        if widget.failed then
-            tip:AddLine("Widget error")
-            tip:AddLine(widget.failed, 1, 0.5, 0.5, true)
-        elseif not definition then
-            tip:AddLine(instance.type .. " is unavailable")
-            tip:AddLine("Enable its addon and restart the game. Your settings are kept.", 1, 1, 1, true)
-        else Host:Call(widget, "tooltip", tip) end
-        tip:AddLine(" ")
-        interactionHints(tip, definition, widget.failed)
-        showTooltip(tip)
+        self:ShowWidgetTooltip(widget)
+        if Host.GameMenu and Host.GameMenu.ArmWidget then Host.GameMenu:ArmWidget(widget) end
     end)
     widget.frame:SetScript("OnLeave", function(frame)
         UI:HideWidgetTooltip(frame)
     end)
+    if self.BindWidgetDragSource then self:BindWidgetDragSource(widget.frame, function() return widget end) end
     Host.runtime[instance.id] = widget
     if not definition then widget:SetText("[" .. instance.type .. " unavailable]")
     elseif fresh then Host:Call(widget, "create") end

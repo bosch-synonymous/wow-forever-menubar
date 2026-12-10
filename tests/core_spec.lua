@@ -27,6 +27,7 @@ local function frame()
         end,
         IsEventRegistered = function(self, event) return self.events[event] == true end,
         SetScript = function(self, event, callback) self.scripts[event] = callback end,
+        RegisterForDrag = function(self, ...) self.dragButtons = {...} end,
         Hide = function(self) self.shown = false end,
         Show = function(self) self.shown = true end,
         SetShown = function(self, shown) self.shown = shown end,

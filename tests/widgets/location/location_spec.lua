@@ -504,6 +504,117 @@ test("verified Barrens ownership works with an empty modern query and no legacy 
     end)
 end)
 
+local function dalaranCase(callback)
+    staticTerritoryCase(function(state)
+        state.mapID, state.infoMapID, state.parentMapID, state.areaID = 1416, 1416, 1415, 36
+        state.mapName, state.areaName = "Alterac Mountains", "Alterac Mountains"
+        zone, subzone = "Dalaran", "Dalaran"
+        local names = { [279] = "Dalaran", [17824] = "The Eventide", [17707] = "Old Dalaran Ruins" }
+        C_Map.GetAreaInfo = function(id)
+            state.lookups = state.lookups + 1
+            if id == state.areaID then return state.areaName end
+            return names[id] or "Area " .. id
+        end
+        callback(state, names)
+    end)
+end
+
+test("Dalaran resolves its own faction inside the Alterac Mountains map for both factions", function()
+    dalaranCase(function(state)
+        local shown, widget = render({ showCoordinates = false, colorStatus = false })
+        equal(shown, "Dalaran [Enemy]")
+        equal(tipFor(widget).rows["Territory faction"], "Alliance")
+        local diagnostic = MenubarLocationDiagnostics()
+        equal(diagnostic.mapID, 1416); equal(diagnostic.areaID, 279)
+        equal(diagnostic.source, "clientData")
+        state.player, state.localizedPlayer = "Alliance", "Alliance"
+        equal(render({ showCoordinates = false, colorStatus = false }), "Dalaran [Friendly]")
+        zone, subzone = "Alterac Mountains", "Dalaran"
+        equal(render({ showCoordinates = false, colorStatus = false }), "Alterac Mountains [Friendly]")
+    end)
+end)
+
+test("nested sanctuary and ordinary ruins use their own area records without sticky ownership", function()
+    dalaranCase(function()
+        subzone = "The Eventide"
+        equal(render({ showCoordinates = false, colorStatus = false }), "Dalaran [Sanctuary]")
+        equal(MenubarLocationDiagnostics().areaID, 17824)
+        zone = "The Eventide"
+        equal(render({ showCoordinates = false, colorStatus = false }), "The Eventide [Sanctuary]")
+        zone, subzone = "Alterac Mountains", "Old Dalaran Ruins"
+        equal(render({ showCoordinates = false, colorStatus = false }), "Alterac Mountains [Contested]")
+        zone, subzone = "Dalaran", "An unmapped shop interior"
+        equal(render({ showCoordinates = false, colorStatus = false }), "Dalaran [Enemy]")
+        subzone = "Old Dalaran Ruins" -- A sibling cannot override the Dalaran branch.
+        equal(render({ showCoordinates = false, colorStatus = false }), "Dalaran [Enemy]")
+    end)
+end)
+
+test("subarea lookup uses localized client names and caches only successful name reads", function()
+    dalaranCase(function(state, names)
+        zone, subzone = "Dalaran localise", "L'Eventide"
+        state.mapName, state.areaName = "Montagnes d'Alterac", "Montagnes d'Alterac"
+        names[279], names[17824] = "Dalaran localise", "L'Eventide"
+        equal(render({ showCoordinates = false, colorStatus = false }), "Dalaran localise [Sanctuary]")
+        local reads = state.lookups
+        equal(render({ showCoordinates = false, colorStatus = false }), "Dalaran localise [Sanctuary]")
+        equal(state.lookups, reads + 1) -- Only the root's current identity is reread.
+    end)
+    dalaranCase(function(_, names)
+        names[279] = nil
+        local getter = C_Map.GetAreaInfo
+        C_Map.GetAreaInfo = function(id) if id == 279 then return names[279] end; return getter(id) end
+        -- A genuine nil answer is not negatively cached, so a later load recovers.
+        equal(render({ showCoordinates = false, colorStatus = false }), "Dalaran [Unknown]")
+        names[279] = "Dalaran"
+        equal(render({ showCoordinates = false, colorStatus = false }), "Dalaran [Enemy]")
+    end)
+end)
+
+test("ambiguous localized area names cannot choose between conflicting territories", function()
+    dalaranCase(function(_, names)
+        names[17707] = "Dalaran"
+        equal(render({ showCoordinates = false, colorStatus = false }), "Dalaran [Unknown]")
+        equal(MenubarLocationDiagnostics().fallbackReason, "ambiguous-area")
+    end)
+end)
+
+test("live results and instance boundaries still precede Dalaran's static ancestry", function()
+    dalaranCase(function(state)
+        for _, sample in ipairs({ {"contested", "Contested"}, {"sanctuary", "Sanctuary"},
+            {"future-category", "Unknown"}, {restricted, "Unknown"} }) do
+            C_PvP.GetZonePVPInfo = function() return sample[1] end
+            equal(render({ showCoordinates = false, colorStatus = false }), "Dalaran [" .. sample[2] .. "]")
+        end
+        equal(state.lookups, 0)
+        C_PvP.GetZonePVPInfo = function() end
+        state.inInstance = true
+        equal(render({ showCoordinates = false, colorStatus = false }), "Dalaran [Dungeon]")
+    end)
+end)
+
+test("a subarea name on a different verified map cannot establish Dalaran ownership", function()
+    staticTerritoryCase(function()
+        zone, subzone = "Dalaran", "Dalaran"
+        equal(render({ showCoordinates = false, colorStatus = false }), "Dalaran [Unknown]")
+    end)
+end)
+
+test("Zephras Isle is resolved as a sanctuary on its own outdoor world map", function()
+    staticTerritoryCase(function(state)
+        state.mapID, state.infoMapID, state.areaID = 2521, 2521, 16593
+        state.mapName, state.areaName = "Zephras Isle", "Zephras Isle"
+        zone, subzone = "Zephras Isle", "Thendal Grove"
+        C_Map.GetAreaInfo = function(id)
+            if id == 16593 then return "Zephras Isle" end
+            if id == 16622 then return "Thendal Grove" end
+        end
+        equal(render({ showCoordinates = false, colorStatus = false }), "Zephras Isle [Sanctuary]")
+        state.player, state.localizedPlayer = "Alliance", "Alliance"
+        equal(render({ showCoordinates = false, colorStatus = false }), "Zephras Isle [Sanctuary]")
+    end)
+end)
+
 local function capeTerritoryCase(callback)
     staticTerritoryCase(function(state)
         zone, subzone = "Stranglethorn Vale", "The Cape of Stranglethorn"

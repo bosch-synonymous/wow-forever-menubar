@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string[]]$Widgets = @('Time', 'Currency', 'Location', 'Reputation', 'XP', 'Ammo', 'Network', 'Eyes', 'Volume', 'Social', 'Performance', 'Mail', 'Durability', 'Profession'),
+    [string[]]$Widgets = @('Time', 'Currency', 'Location', 'Reputation', 'XP', 'Ammo', 'Network', 'Eyes', 'Volume', 'Social', 'Performance', 'Mail', 'Durability', 'Profession', 'Classic'),
     [string]$OutputDirectory
 )
 
@@ -58,7 +58,7 @@ $sources = @([pscustomobject]@{
     Name = 'Menubar'; Path = $coreSource; Repository = $coreRoot
     DistributionFiles = @('LICENSE', 'README.md', 'CHANGELOG.md')
 })
-$known = @('Time', 'Currency', 'Location', 'Reputation', 'XP', 'Ammo', 'Network', 'Eyes', 'Volume', 'Social', 'Performance', 'Mail', 'Durability', 'Profession')
+$known = @('Time', 'Currency', 'Location', 'Reputation', 'XP', 'Ammo', 'Network', 'Eyes', 'Volume', 'Social', 'Performance', 'Mail', 'Durability', 'Profession', 'Classic')
 $selected = @()
 foreach ($widget in $Widgets) {
     if ($widget -notin $known) { throw "Unknown widget: $widget" }

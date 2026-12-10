@@ -648,7 +648,7 @@ function UI:Select(caption, current, options, apply, canEdit)
     return control
 end
 
-function UI:Toggle(caption, current, apply)
+function UI:Toggle(caption, current, apply, canEdit)
     local row = self:Row("")
     row.Label:Hide()
     local control = self:Acquire("toggle", function()
@@ -657,6 +657,9 @@ function UI:Toggle(caption, current, apply)
         return checkbox
     end)
     mark(control, caption, "toggle")
+    local enabled = not canEdit or canEdit()
+    control:SetEnabled(enabled)
+    control:SetAlpha(enabled and 1 or .5)
     control:SetSize(26, 26)
     control:SetPoint("LEFT", row, "LEFT", 0, 0)
     control:SetChecked(public(current) and current == true)
@@ -669,7 +672,7 @@ function UI:Toggle(caption, current, apply)
     self.y = self.y - (height - row:GetHeight()); row:SetHeight(height)
     local active = controlSession(self, control)
     control:SetScript("OnClick", function(frame, ...)
-        if not active() then return end
+        if not active() or (canEdit and not canEdit()) then return end
         -- Retain any template click behavior, with a fresh bound
         -- handler so retained callbacks cannot operate on a reused checkbox.
         if control.menubarNativeClick then control.menubarNativeClick(frame, ...) end
@@ -1071,6 +1074,13 @@ function UI:OpenSettings()
             function(value) change("coreMenuBar", value) end)
     end
     self:Toggle("Rounded outer corners", profile.roundedCorners, function(value) change("roundedCorners", value) end)
+    self:Section("Game menu")
+    self:Toggle("Use colour icons", profile.gameMenuColourIcons,
+        function(value) change("gameMenuColourIcons", value) end,
+        function() return MenubarSkins.IsWarcraft(profile.theme) end)
+    self:Toggle("Hide Blizzard micro menu", profile.hideMicroMenu, function(value) change("hideMicroMenu", value) end)
+    if Host.GameMenu and Host.GameMenu.status then self:Note(Host.GameMenu.status) end
+    self:Section("Bar size and spacing")
     self:Number("Height (UI units)", profile.height, 16, 96, function(value) change("height", value) end, true)
     self:Slider("Bar opacity", profile.opacity * 100, 0, 100, 1,
         function(value) change("opacity", value / 100) end, formatPercent)

@@ -160,7 +160,8 @@ check("all Warcraft styles are selectable and apply readable font treatments to 
         for index = 1, 4 do equal(widget.label.textColor[index], profile.textColor[index]) end
         for _, bar in pairs(Menubar.bars) do
             assert(bar.warcraftSkin and anySurface(bar.warcraftSkin))
-            assert(bar.overflow.warcraftSkin and anySurface(bar.overflow.warcraftSkin))
+            assert(bar.overflow.menubarBare and not bar.overflow.background)
+            assert(not bar.overflow.warcraftSkin or not anySurface(bar.overflow.warcraftSkin))
             for index = 1, 4 do equal(bar.menu.Label.textColor[index], profile.textColor[index]) end
             for _, corner in ipairs(bar.corners) do assert(not corner:IsShown()) end
         end
@@ -231,7 +232,8 @@ check("custom background overrides keep Warcraft framing and controls while rele
     equal(bar.background.texture, profile.texture)
     assert(bar.warcraftSkin.nativeBottom)
     for _, value in pairs(bar.warcraftSkin.bottom) do assert(value:IsShown()) end
-    assert(anySurface(bar.overflow.warcraftSkin))
+    assert(bar.overflow.menubarBare and not bar.overflow.background)
+    assert(not bar.overflow.warcraftSkin or not anySurface(bar.overflow.warcraftSkin))
 end)
 
 check("unavailable client artwork produces readable fallback surfaces and rules without widget errors", function()
@@ -486,7 +488,7 @@ check("Liquid Glass is translucent with readable chrome on both bars and restore
     equal(profile.font, "Fonts\\FRIZQT__.TTF")
     assert(profile.background[4] > 0 and profile.background[4] < 1)
     for _, bar in pairs(Menubar.bars) do
-        assert(not bar.background:IsShown()); assert(not bar.overflow.background:IsShown())
+        assert(not bar.background:IsShown()); assert(not bar.overflow.background)
         equal(bar.surface:GetAlpha(), 0.45)
         assert(not bar.topLine:IsShown() and not bar.bottomLine:IsShown())
         equal(bar.menu.icon[1].color[1], 1); equal(bar.overflow.Label.textColor[1], 1)
@@ -504,7 +506,7 @@ check("Liquid Glass is translucent with readable chrome on both bars and restore
     pickStyle("Mac OS 7.6 (Harmony)")
     equal(profile.opacity, 0.75); equal(profile.opacityBeforeGlass, nil); equal(profile.popupOpacity, 0.84)
     for _, bar in pairs(Menubar.bars) do
-        assert(bar.background:IsShown()); assert(bar.overflow.background:IsShown())
+        assert(bar.background:IsShown()); assert(not bar.overflow.background)
         for _, band in ipairs(bar.shadingBands) do assert(not band:IsShown()) end
         equal(bar.menu.icon[1].color[1], 0)
     end

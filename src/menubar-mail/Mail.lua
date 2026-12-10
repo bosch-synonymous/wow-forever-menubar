@@ -104,29 +104,34 @@ local function presentation(widget)
         if measure:SetFont(path, size, flags) ~= true then
             error("Mail font measurement is unavailable", 0)
         end
-        local widest = 0
-        measure:SetText(icon .. "--")
-        widest = measure:GetStringWidth()
+        local compact = 0
+        for _, sample in ipairs({ "0", "1+", "--" }) do
+            measure:SetText(sample)
+            compact = math.max(compact, measure:GetStringWidth())
+        end
+        local widest = compact
         -- Complete strings account for unequal digit widths and kerning.
         -- This bounded work runs only when the label's font changes.
         for value = 0, 999 do
             for _, suffix in ipairs({ "", "+" }) do
-                measure:SetText(icon .. number(value) .. suffix)
+                measure:SetText(number(value) .. suffix)
                 widest = math.max(widest, measure:GetStringWidth())
             end
         end
         measure:SetText(" ")
-        sizing = { path = path, size = size, flags = flags, width = math.ceil(widest) + 8,
-            height = height, gap = measure:GetStringWidth() }
+        sizing = { path = path, size = size, flags = flags, inboxWidth = widest, compactWidth = compact,
+            height = height, inlineGap = measure:GetStringWidth(), gap = 3 }
         widget.mailSizing = sizing
     end
-    if widget.customWidth ~= sizing.width then widget:SetWidth(sizing.width) end
+    local countWidth = mailboxOpen and sizing.inboxWidth or sizing.compactWidth
+    sizing.inlineWidth = math.ceil(height * 4 / 3 + sizing.inlineGap + countWidth) + 8
     return icon
 end
 
 local function centerLabel(widget)
     widget.label:ClearAllPoints()
     widget.label:SetPoint("CENTER", widget.content or widget.frame, "CENTER")
+    widget.label:SetJustifyH("CENTER")
 end
 
 local function stopIcon(widget)
@@ -158,6 +163,7 @@ local function envelope(widget, text)
         if icon then icon:Hide() end
         stopIcon(widget)
         centerLabel(widget)
+        if widget.customWidth ~= widget.mailSizing.inlineWidth then widget:SetWidth(widget.mailSizing.inlineWidth) end
         if Menubar.ApplyThemeIcon then widget.label:SetText(text) end
         return
     end
@@ -172,10 +178,13 @@ local function envelope(widget, text)
     icon:ClearAllPoints()
     icon:SetPoint("LEFT", (widget.content or widget.frame), "LEFT", 4, 0)
     icon:Show()
+    local countWidth = mailboxOpen and sizing.inboxWidth or sizing.compactWidth
+    local widgetWidth = math.ceil(width + sizing.gap + countWidth) + 8
+    if widget.customWidth ~= widgetWidth then widget:SetWidth(widgetWidth) end
     widget.label:ClearAllPoints()
-    widget.label:SetPoint("LEFT", (widget.content or widget.frame), "LEFT", 4 + sizing.height * 4 / 3 + sizing.gap, 0)
+    widget.label:SetPoint("LEFT", (widget.content or widget.frame), "LEFT", 4 + width + sizing.gap, 0)
     widget.label:SetPoint("RIGHT", widget.content or widget.frame, "RIGHT", -4, 0)
-    widget.label:SetJustifyH("CENTER")
+    widget.label:SetJustifyH("LEFT")
     widget.label:SetText(text)
 end
 
@@ -197,6 +206,8 @@ local function update(widget)
     local text = displayed(state, true)
     widget:SetText(presentation(widget) .. text)
     envelope(widget, text)
+    local service = Menubar.NativeMinimapIcons
+    if service then service:Request("mail", widget, widget.settings.hideMinimapIcon == true) end
 end
 
 local function event(widget, name)
@@ -220,6 +231,8 @@ local function event(widget, name)
 end
 
 local function reset(widget)
+    local service = Menubar.NativeMinimapIcons
+    if service then service:Release("mail", widget) end
     stopIcon(widget)
     if widget.mailIcon then widget.mailIcon:Hide() end
     centerLabel(widget)
@@ -250,7 +263,7 @@ local function itemUnits(state)
     return units
 end
 
-local function tooltip(_, tip)
+local function tooltip(widget, tip)
     local state = snapshot()
     tip:AddLine("Mail")
     tip:AddLine("Not rain nor heat nor gloom of night...", 1, 1, 1)
@@ -272,13 +285,17 @@ local function tooltip(_, tip)
         tip:AddLine(state.presence == true and "1+ means mail is waiting; visit a mailbox for exact counts."
             or "Visit a mailbox for unread and attachment counts.", 0.65, 0.65, 0.65, true)
     end
+    local service = Menubar.NativeMinimapIcons
+    local message = service and service:GetMessage("mail")
+    if widget.settings.hideMinimapIcon and message then tip:AddLine(message, 1, .65, .3, true) end
 end
 
 Menubar:RegisterWidgetType({
     id = "mail",
     retainOnDisable = true,
     name = "Mail",
-    defaults = {},
+    defaults = { hideMinimapIcon = true },
+    settings = { { key = "hideMinimapIcon", label = "Hide minimap icon", type = "toggle" } },
     events = { "MAIL_SHOW", "MAIL_CLOSED", "MAIL_INBOX_UPDATE", "UPDATE_PENDING_MAIL" },
     interval = 1,
     defaultPlacement = { bar = "top", alignment = "right", order = 3, sidebarOrder = 3 },

@@ -184,7 +184,7 @@ for _, theme in ipairs(themes) do
         local fresh = create("Button")
         fresh.fontString, fresh.highlight, fresh.leftTexture1 = fresh:AttachFontString(), fresh:AttachTexture(), fresh:AttachTexture()
         initialize(fresh, item)
-        assert(fresh.leftTexture1:GetAlpha() == 0)
+        assert(fresh.leftTexture1.vertexColor[4] == 0)
         local divider = create("Frame")
         divider.divider = divider:AttachTexture()
         local _, height = initialize(divider, item)
@@ -202,6 +202,53 @@ for _, theme in ipairs(themes) do
     assert(native.Generate == originalGenerate)
 end
 assert(ownedCount == 1)
+-- SetVertexColor includes opacity (defaulting to one), so tinting a check
+-- after SetAlpha(0) can reveal it. Model that native write on the marks here;
+-- the general stub stores vertex tint and region alpha independently.
+for _, theme in ipairs({ "system7", "macos8", "macosx", "macos27" }) do
+    assert(MenubarModel.ApplyTheme(Menubar:GetProfile(), theme))
+    local selected, checked = "Centre", false
+    Menubar.UI:Context(widget.frame, function(menu)
+        for _, name in ipairs({ "Left", "Centre", "Right" }) do
+            local value = name
+            menu:CreateRadio(value, function() return selected == value end, function() selected = value end)
+        end
+        menu:CreateCheckbox("Enabled", function() return checked end, function() checked = not checked end)
+    end)
+    local menu = Stub.menus[#Stub.menus]
+    local row = create("Button")
+    row.fontString, row.highlight = row:AttachFontString(), row:AttachTexture()
+    row.leftTexture1, row.leftTexture2 = row:AttachTexture(), row:AttachTexture()
+    local tint = row.leftTexture1.SetVertexColor
+    function row.leftTexture1:SetVertexColor(red, green, blue, alpha)
+        tint(self, red, green, blue, alpha or 1)
+        self:SetAlpha(alpha or 1)
+    end
+    row.OnEnter = function(button) button.highlight:Show() end
+    row.OnLeave = function(button) button.highlight:Hide() end
+    for _, active in ipairs({ "Centre", "Right", "Left" }) do
+        selected = active
+        for _, name in ipairs({ "Left", "Centre", "Right", "Enabled" }) do
+            local choice = Stub.MenuItem(menu, name)
+            local expected = name == selected and 1 or 0
+            row.highlight:Hide()
+            row.leftTexture2:Show() -- Native attachments are visible on reuse.
+            choice.initializer(row, choice)
+            assert(row.leftTexture1:GetAlpha() == expected, theme .. ": " .. name)
+            row:OnEnter(choice)
+            assert(row.leftTexture1:GetAlpha() == expected)
+            row:OnLeave(choice)
+            assert(row.leftTexture1:GetAlpha() == expected and not row.leftTexture2:IsShown())
+        end
+    end
+    local toggle = Stub.MenuItem(menu, "Enabled")
+    checked = true
+    toggle.initializer(row, toggle)
+    assert(row.leftTexture1:GetAlpha() == 1)
+    checked = false
+    row:OnEnter(toggle)
+    assert(row.leftTexture1:GetAlpha() == 0)
+end
 -- Sample inside a 160 x 64 popup. The stub's GetRect handles only the first
 -- anchor, so resolve the opposing corner anchors used by popup materials here.
 local width, height = 160, 64
@@ -350,7 +397,7 @@ local function checkOpacity(theme, fallback)
             near(MenubarWidgetTooltipTextRight3:GetTextColor(), 0.01)
             checkInk(MenubarWidgetTooltipTextLeft3, opacity, light)
             checkInk(MenubarWidgetTooltipTextRight3, opacity, light)
-            local hint = _G["MenubarWidgetTooltipTextLeft" .. tip:NumLines()]
+            local hint = _G["MenubarWidgetTooltipTextLeft" .. (tip:NumLines()-1)]
             local red, green, blue = hint:GetTextColor()
             assert(red == 0.08 and green == 0.09 and blue == 0.10)
             assert(hint:GetText():find("|A:newplayertutorial%-icon%-mouse"))
@@ -422,7 +469,7 @@ do
         for _, text in ipairs({ "Player", "Server" }) do
             local choice = Stub.MenuItem(menu, text)
             choice.initializer(row, choice)
-            near(row.leftTexture1:GetEffectiveAlpha(), text == "Player" and 1 or 0)
+            near(row.leftTexture1:GetEffectiveAlpha() * row.leftTexture1.vertexColor[4], text == "Player" and 1 or 0)
             checkInk(row.fontString, expected, true)
         end
         location.frame.scripts.OnEnter(location.frame)

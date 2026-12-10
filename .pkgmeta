@@ -22,6 +22,7 @@ ignore:
 move-folders:
   Menubar/src/menubar-core: Menubar
   Menubar/src/menubar-ammo: Menubar_Ammo
+  Menubar/src/menubar-classic: Menubar_Classic
   Menubar/src/menubar-currency: Menubar_Currency
   Menubar/src/menubar-durability: Menubar_Durability
   Menubar/src/menubar-eyes: Menubar_Eyes

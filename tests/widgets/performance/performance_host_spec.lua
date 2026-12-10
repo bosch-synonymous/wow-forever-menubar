@@ -176,7 +176,8 @@ check("plain left-click is quiet while Shift-left and right-click retain native 
     assert(foundDisplay and foundDiagnostics and foundUsage)
     widget.frame.scripts.OnEnter(widget.frame)
     equal(GameTooltip:GetOwner(), widget.frame)
-    equal(GameTooltip.lines[#GameTooltip.lines][1], "Shift-left-click: menu   Right-click: settings")
+    equal(GameTooltip.lines[#GameTooltip.lines-1][1], "Shift-left-click: menu   Right-click: settings")
+    equal(GameTooltip.lines[#GameTooltip.lines][1], "Ctrl + left-drag: move")
 end)
 
 check("duplicate and alternate-character settings remain independent", function()

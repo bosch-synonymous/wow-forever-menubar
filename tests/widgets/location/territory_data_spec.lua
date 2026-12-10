@@ -19,24 +19,69 @@ check("client ownership data separates its version family from independently ver
 end)
 
 check("the generated data contains canonical territorial zones and cities", function()
-    local owned, contested = 0, 0
+    local owned, contested, sanctuary = 0, 0, 0
     for mapID, record in pairs(data.maps) do
         assert(type(mapID) == "number" and mapID > 0 and mapID == math.floor(mapID))
         assert(type(record.areaID) == "number" and record.areaID > 0 and record.areaID == math.floor(record.areaID))
-        assert(record.worldMapID == 0 or record.worldMapID == 1)
+        assert(type(record.worldMapID) == "number" and record.worldMapID >= 0)
         if record.owner then
             assert(record.owner == "Horde" or record.owner == "Alliance")
             equal(record.classification, nil)
             owned = owned + 1
         else
-            equal(record.classification, "contested")
-            contested = contested + 1
+            assert(record.classification == "contested" or record.classification == "sanctuary")
+            if record.classification == "contested" then contested = contested + 1 else sanctuary = sanctuary + 1 end
         end
     end
     equal(owned, 17)
     equal(contested, 32)
+    equal(sanctuary, 1)
     equal(data.maps[1414], nil) -- Continent.
     equal(data.maps[1579], nil) -- No canonical outdoor zone assignment.
+end)
+
+check("the new outdoor world retains its explicit sanctuary classification", function()
+    equal(data.maps[2521].areaID, 16593)
+    equal(data.maps[2521].worldMapID, 2991)
+    equal(data.maps[2521].classification, "sanctuary")
+end)
+
+check("all generated subareas have complete ancestry within their own verified map", function()
+    local count, byID = 0, {}
+    for mapID, records in pairs(data.subareas) do
+        assert(data.maps[mapID])
+        byID = {}
+        for _, area in ipairs(records) do
+            assert(not byID[area.areaID])
+            byID[area.areaID] = area
+            assert(area.owner == "Alliance" or area.owner == "Horde" or area.classification == "contested"
+                or area.classification == "sanctuary" or area.classification == "arena")
+            count = count + 1
+        end
+        for _, area in ipairs(records) do
+            local parent, visited = area.parentAreaID, {}
+            while parent ~= data.maps[mapID].areaID do
+                assert(not visited[parent], "cyclic ancestry")
+                visited[parent] = true
+                parent = assert(byID[parent], "missing parent").parentAreaID
+            end
+        end
+    end
+    equal(count, 973)
+end)
+
+check("local ownership, nested sanctuaries and arena overrides survive parent inheritance", function()
+    local function area(mapID, id)
+        for _, record in ipairs(data.subareas[mapID]) do if record.areaID == id then return record end end
+        error("Missing subarea: " .. id)
+    end
+    equal(area(1416, 279).owner, "Alliance") -- Dalaran, not the surrounding contested mountains.
+    equal(area(1416, 279).parentAreaID, 36)
+    equal(area(1416, 17824).classification, "sanctuary") -- The Eventide inside Dalaran.
+    equal(area(1416, 17824).parentAreaID, 279)
+    equal(area(1416, 17707).classification, "contested") -- Old Dalaran Ruins.
+    equal(area(1434, 2177).classification, "arena") -- Battle Ring.
+    equal(area(2521, 16622).classification, "sanctuary") -- Thendal Grove.
 end)
 
 check("contested areas use their outdoor map and area identities on both continents", function()

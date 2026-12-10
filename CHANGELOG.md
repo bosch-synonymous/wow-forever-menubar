@@ -1,9 +1,19 @@
 # Changelog
 
-## Unreleased
+## 0.12.17
 
-- Gauge width and style are disabled in text mode for Professions, XP and Reputation, while retaining their saved choices.
-- Adds Professions: choose a learned profession from settings or its left-click picker, and show its icon or a themed gauge with optional name, percentage and trained rank.
+- Adds themed game-window shortcuts to the core dropdown, including keybinding hints, notifications and Blizzard’s animated Group Finder eye.
+- Adds **Classic Buttons**: twelve independent game-menu icon widgets. Add individual buttons or use **Add all missing buttons** and **Arrange buttons together** to place them as a group.
+- Adds **Ctrl-left-drag** rearrangement between bars and alignment areas, with an insertion preview and Escape/outside-drop cancellation. Rearranging is available outside combat.
+- Independent Classic Buttons remain usable during combat when their native controls are enabled. The Game Menu icon and core dropdown launchers remain unavailable during combat; layout changes apply after combat.
+- Adds optional Warcraft colour icons, remembered per theme, and reversible hiding of Blizzard’s micro menu. Both options default off.
+- Adds **Hide minimap icon** settings to Mail and the Group Finder button, enabled by default. Native icons return when opted out or the last hiding widget is disabled or removed.
+- Adds **Professions**: choose a learned profession and show its icon or a themed gauge, with optional skill, percentage and trained rank. Gauge controls are disabled in text mode for Professions, XP and Reputation.
+- Expands Location’s fallback to named subareas and local territory rules, including Dalaran and The Eventide, and adds Zephras Isle.
+- Tightens Mail notification spacing, improves menu checkmarks and shortcut sizing, and keeps the bars beneath normal HUD controls.
+- Uses green LED notification indicators in Harmony, Platinum and Aqua. Liquid Glass and Warcraft themes retain their amber marks.
+
+Restart WoW after updating to load the new core modules and enable any newly installed widget addons.
 
 ## 0.12.16
 

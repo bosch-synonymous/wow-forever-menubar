@@ -13,8 +13,10 @@ $performanceSource = Join-Path $core 'src\menubar-performance'
 $mailSource = Join-Path $core 'src\menubar-mail'
 $durabilitySource = Join-Path $core 'src\menubar-durability'
 $professionSource = Join-Path $core 'src\menubar-profession'
+$classicSource = Join-Path $core 'src\menubar-classic'
 $builder = Join-Path $core 'tools\Build.ps1'
 New-Item -ItemType Directory -Path $coreSource, $timeSource, $socialSource, $performanceSource, $mailSource, $durabilitySource, $professionSource, (Split-Path -Parent $builder) -Force | Out-Null
+New-Item -ItemType Directory -Path $classicSource | Out-Null
 Copy-Item -LiteralPath (Join-Path $repository 'tools\Build.ps1') -Destination $builder
 $validCoreToc = "## Interface: 16001`n## Version: 0.6.0`nCore.lua`n"
 Set-Content -LiteralPath (Join-Path $coreSource 'Menubar.toc') -Value $validCoreToc -NoNewline
@@ -31,6 +33,8 @@ Set-Content -LiteralPath (Join-Path $durabilitySource 'Menubar_Durability.toc') 
 Set-Content -LiteralPath (Join-Path $durabilitySource 'Durability.lua') -Value '-- Packaging fixture only.'
 Set-Content -LiteralPath (Join-Path $professionSource 'Menubar_Profession.toc') -Value "## Interface: 16001`n## Dependencies: Menubar`nProfession.lua`n"
 Set-Content -LiteralPath (Join-Path $professionSource 'Profession.lua') -Value '-- Packaging fixture only.'
+Set-Content -LiteralPath (Join-Path $classicSource 'Menubar_Classic.toc') -Value "## Interface: 16001`n## Dependencies: Menubar`nClassic.lua`n"
+Set-Content -LiteralPath (Join-Path $classicSource 'Classic.lua') -Value '-- Packaging fixture only.'
 $distributionFiles = @(
     (Join-Path $core 'LICENSE'), (Join-Path $core 'README.md'), (Join-Path $core 'CHANGELOG.md')
 )
@@ -164,6 +168,11 @@ Assert-SourcesUnchanged $before
 $professionOutput = Join-Path $fixture 'profession-mixed-case'
 & $builder -Widgets @('Profession', 'profession', 'PROFESSION', 'Time') -OutputDirectory $professionOutput | Out-Null
 Check-Package $professionOutput @('Profession', 'Time')
+Assert-SourcesUnchanged $before
+
+$classicOutput = Join-Path $fixture 'classic-mixed-case'
+& $builder -Widgets @('Classic', 'classic', 'CLASSIC', 'Time') -OutputDirectory $classicOutput | Out-Null
+Check-Package $classicOutput @('Classic', 'Time')
 Assert-SourcesUnchanged $before
 
 # Updating all selected loader declarations is sufficient for a later interface;

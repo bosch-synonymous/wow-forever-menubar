@@ -146,7 +146,7 @@ check("Social's real host routes left directly, right to settings and Shift-left
     assert(findItem(menu, "Open Social")); findItem(menu, "Open Social").callback(); equal(f.clicks, 2)
     widget.frame.scripts.OnEnter(widget.frame)
     equal(GameTooltip:GetOwner(), widget.frame)
-    local hint = GameTooltip.lines[#GameTooltip.lines][1]
+    local hint = GameTooltip.lines[#GameTooltip.lines-1][1]
     assert(hint:find("Left-click:", 1, true) and hint:find("Shift-left-click: menu", 1, true))
 end)
 

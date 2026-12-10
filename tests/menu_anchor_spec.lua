@@ -263,7 +263,7 @@ check("acquired root menus and submenus exclude both bars at differing menu scal
     -- The verified native callback is shared by every menu in the tree and is
     -- invoked once with that pooled menu's proxy after scale is established.
     f:acquire(record, 0.75)
-    assert(f.Stub.MenuItem(record.description, "Add widget"))
+    assert(f.Stub.MenuItem(f.Stub.MenuItem(record.description, "Menubar"), "Add widget"))
 end)
 
 check("left and right edge owners keep short menus inside the screen at different UI scales", function()

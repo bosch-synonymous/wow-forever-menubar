@@ -61,7 +61,7 @@ local function fixture(options)
     end
     function f:barMenu()
         self.host.UI:BarMenu(UIParent, "top")
-        return self.Stub.menus[#self.Stub.menus]
+        return self.Stub.MenuItem(self.Stub.menus[#self.Stub.menus], "Menubar")
     end
     return f
 end
@@ -209,7 +209,8 @@ check("blank bar clicks stay inert while the main control toggles without rebuil
     f:pointerClick(bar.menu, "LeftButton")
     equal(f:descriptionCount(), before + 1)
     local first = f.Stub.menus[#f.Stub.menus]; local frame = first.menuFrame
-    local stale = f.Stub.MenuItem(f.Stub.MenuItem(first, "Show bars"), "Both").callback
+    local controls = f.Stub.MenuItem(first, "Menubar")
+    local stale = f.Stub.MenuItem(f.Stub.MenuItem(controls, "Show bars"), "Both").callback
     local clamp = { frame:GetClampRectInsets() }
     assert(clamp[1] ~= 0 or clamp[2] ~= 0 or clamp[3] ~= 0 or clamp[4] ~= 0)
     f:pointerClick(bar.menu, "LeftButton")

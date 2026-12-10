@@ -269,11 +269,26 @@ local function syncMenuRow(row, description)
         or focused and (style.focusedInk or (style.light and white or menuInk(style))) or menuInk(style)
     ink(row.fontString, enabled and not focused and row.menubarCustomInk or colour,
         shadowStrength(style, Menubar:GetProfile()))
+    if row.menubarGameMenuIcon and row.menubarGameMenuTint then
+        row.menubarGameMenuIcon:SetVertexColor(unpack(enabled and not focused and row.menubarCustomInk or colour))
+    end
+    if row.menubarGameMenuBinding then
+        local muted = style.muted or (style.light and darkMuted or lightMuted)
+        ink(row.menubarGameMenuBinding, enabled and not focused and muted or colour,
+            shadowStrength(style, Menubar:GetProfile()))
+    end
     if style.light then
         if row.arrow then row.arrow:SetVertexColor(unpack(colour)) end
-        if row.leftTexture1 then row.leftTexture1:SetVertexColor(unpack(colour)) end
+        if row.leftTexture1 then
+            -- Tint also writes opacity. Keep the current selection in this
+            -- write so initialization and hover cannot reveal inactive ticks.
+            local selected = description and description.IsSelected and description:IsSelected()
+            row.leftTexture1:SetVertexColor(colour[1], colour[2], colour[3], selected and 1 or 0)
+        end
     end
 end
+
+Popup.RefreshMenuRow = syncMenuRow
 
 -- Descriptions are initialized again during scrolling and menu refresh. Share
 -- handlers and retain the native mouse and keyboard navigation on each lease.
@@ -306,11 +321,11 @@ local function styleMacRow(frame, item, style)
         mark:SetPoint("LEFT", frame, "LEFT", 4, 0)
         label:ClearAllPoints()
         label:SetPoint("LEFT", mark, "RIGHT", 2, 0)
-        mark:SetAlpha(item and item.IsSelected and item:IsSelected() and 1 or 0)
+        mark:SetAlpha(1) -- Selection opacity is applied with the tint in syncMenuRow.
         if frame.leftTexture2 then frame.leftTexture2:Hide() end
     else
         label:ClearAllPoints()
-        label:SetPoint("LEFT", frame, "LEFT", 8, 0)
+        label:SetPoint("LEFT", frame, "LEFT", frame.menubarGameMenuPadding and 30 or 8, 0)
     end
     if arrow then
         selectionGlyph(arrow, 1)
@@ -372,10 +387,19 @@ function Popup.Menu(native)
             local caption = label:GetText()
             if not issecretvalue or not issecretvalue(caption) then
                 if label.SetTextToFit then label:SetTextToFit(caption or "")
-                else label:SetWidth(math.ceil(label:GetStringWidth())) end
+                else label:SetWidth(math.ceil(label:GetUnboundedStringWidth())) end
             end
         elseif style.rowHeight then
             label:SetHeight(style.rowHeight)
+        end
+        local binding = frame.menubarGameMenuBinding
+        if binding then
+            applyFont(binding, face, text.fontSize > 0 and math.max(8, text.fontSize - 2) or 0)
+            -- Its old box can truncate the new font. Measure the entire key,
+            -- not GetStringWidth's possibly clipped display extent.
+            local width = math.ceil(binding:GetUnboundedStringWidth())
+            binding:SetSize(math.max(1, width), math.max(1, math.ceil(binding:GetStringHeight())))
+            frame.menubarGameMenuPadding = 40 + (binding:GetText() ~= "" and width + 12 or 0)
         end
         if not frame.highlight then
             ink(label, customInk or menuInk(style), shadowStrength(style, profile))
@@ -387,6 +411,9 @@ function Popup.Menu(native)
             frame.OnEnter, frame.OnLeave = menuRowEnter, menuRowLeave
         end
         syncMenuRow(frame, description)
+        if frame.menubarGameMenuPadding then
+            return math.ceil(label:GetStringWidth()+frame.menubarGameMenuPadding), math.max(22, label:GetHeight())
+        end
     end
     return mixin, styleElement
 end

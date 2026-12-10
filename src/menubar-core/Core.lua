@@ -2,8 +2,9 @@
 
 local Model, Layout = MenubarModel, MenubarLayout
 
-local Menubar = { NativeStatusBars = MenubarNativeStatusBars, API_VERSION = 1, VERSION = "0.12.16", CAPABILITIES = {
-    directClick = true, guardedCallbacks = true, retainedContexts = true, eventOnly = true,
+local Menubar = { NativeStatusBars = MenubarNativeStatusBars, NativeMinimapIcons = MenubarNativeMinimapIcons, API_VERSION = 1, VERSION = "0.12.17", CAPABILITIES = {
+    directClick = true, guardedCallbacks = true, retainedContexts = true, eventOnly = true, widgetGroups = true,
+    nativeMinimapIcons = MenubarNativeMinimapIcons ~= nil,
 }, types = {}, runtime = {}, dormant = {}, bars = {} }
 
 _G.Menubar = Menubar
@@ -143,7 +144,7 @@ function Menubar:FlushWork()
     local ok, message = pcall(function()
         -- One structural pass and one finite refresh snapshot per drain. Work
         -- requested by that pass is coalesced until the next native pulse.
-        if self.pendingRebuild then
+        if self.pendingRebuild and not (self.GameMenu and self.GameMenu.CombatLayoutLocked and self.GameMenu:CombatLayoutLocked()) then
             self.pendingRebuild = nil
             self:RebuildNow()
         end
@@ -283,6 +284,11 @@ function Menubar:RegisterWidgetType(definition)
     assert(nonempty(definition.id) and definition.id:match("^[%w_%-]+$"), "Menubar: invalid widget type id")
 
     assert(nonempty(definition.name), "Menubar: widget name is required")
+
+    assert(definition.addGroup == nil or nonempty(definition.addGroup), "Menubar: addGroup must be a nonempty string")
+    assert(definition.addLabel == nil or nonempty(definition.addLabel), "Menubar: addLabel must be a nonempty string")
+    assert(definition.addOrder == nil or (finite(definition.addOrder) and definition.addOrder >= 1 and definition.addOrder % 1 == 0),
+        "Menubar: addOrder must be a positive integer")
 
     assert(not self.types[definition.id], "Menubar: duplicate widget type " .. definition.id)
 
@@ -548,6 +554,92 @@ function Menubar:AddWidget(typeID, bar, alignment)
 
 end
 
+-- Group operations use the ordinary per-character instances and retain their
+-- individual identities/settings. Resolve the full group before any mutation.
+local function widgetGroup(host, typeIDs)
+    array(typeIDs, "widget group")
+    local definitions, rank, present, instances, missing = {}, {}, {}, {}, {}
+    for _, typeID in ipairs(typeIDs) do
+        assert(nonempty(typeID) and host.types[typeID], "Menubar: unknown widget group member")
+        if not rank[typeID] then
+            definitions[#definitions+1] = host.types[typeID]
+            rank[typeID] = #definitions
+        end
+    end
+    for _, instance in ipairs(Model.ListWidgets(host.db, host.characterKey)) do
+        if rank[instance.type] then instances[#instances+1] = instance; present[instance.type] = true end
+    end
+    table.sort(instances, function(a, b)
+        if rank[a.type] ~= rank[b.type] then return rank[a.type] < rank[b.type] end
+        return a.id < b.id
+    end)
+    for _, definition in ipairs(definitions) do
+        if not present[definition.id] then missing[#missing+1] = definition end
+    end
+    return instances, missing
+end
+
+function Menubar:HasMissingWidgetGroup(typeIDs)
+    local _, missing = widgetGroup(self, typeIDs)
+    return #missing > 0
+end
+
+function Menubar:HasWidgetGroup(typeIDs)
+    local instances = widgetGroup(self, typeIDs)
+    return #instances > 0
+end
+
+local function groupBar(host, bar)
+    local placement = host:GetProfile().placement
+    if placement ~= "both" then return placement end
+    return bar == "bottom" and "bottom" or "top"
+end
+
+local function placeWidgetBlock(host, block, bar)
+    local selected, ordered, sources = {}, {}, {}
+    for _, instance in ipairs(block) do selected[instance.id] = true end
+    for _, instance in ipairs(host:DisplayInstances(bar, "right")) do
+        if not selected[instance.id] then ordered[#ordered+1] = instance end
+    end
+    for _, instance in ipairs(block) do ordered[#ordered+1] = instance end
+    local destination = {}
+    for index, instance in ipairs(ordered) do
+        sources[instance.bar .. ":" .. instance.alignment] = {instance.bar, instance.alignment}
+        -- Match ordinary ReorderWidget: a single-bar layout consolidates its
+        -- effective siblings, preventing order ties between stored bar groups.
+        instance.bar, instance.alignment, instance.order = bar, "right", index
+        destination[instance.id] = true
+    end
+    for _, source in pairs(sources) do
+        if source[1] ~= bar or source[2] ~= "right" then
+            for index, instance in ipairs(Model.ListWidgets(host.db, host.characterKey, source[1], source[2])) do
+                instance.order = index
+            end
+        end
+    end
+    local cursor = 1
+    for index, instance in ipairs(host:SidebarInstances()) do
+        if destination[instance.id] then host:SidebarInstances()[index] = ordered[cursor]; cursor = cursor+1 end
+    end
+end
+
+function Menubar:AddMissingWidgetGroup(typeIDs, bar)
+    local _, missing = widgetGroup(self, typeIDs)
+    local added, target = {}, groupBar(self, bar)
+    for _, definition in ipairs(missing) do
+        added[#added+1] = Model.AddWidget(self.db, self.characterKey, definition.id, definition.defaults or {},
+            {bar = target, alignment = "right"})
+    end
+    if #added > 0 then placeWidgetBlock(self, added, target); self:Rebuild() end
+    return added
+end
+
+function Menubar:ArrangeWidgetGroup(typeIDs, bar)
+    local instances = widgetGroup(self, typeIDs)
+    if #instances > 0 then placeWidgetBlock(self, instances, groupBar(self, bar)); self:Rebuild() end
+    return #instances
+end
+
 function Menubar:RemoveWidget(id)
 
     Model.RemoveWidget(self.db, self.characterKey, id)
@@ -588,6 +680,41 @@ function Menubar:DisplayInstances(bar, alignment)
 
     return list
 
+end
+
+function Menubar:MoveWidgetTo(instance, bar, alignment, index)
+    if not self.ready or Model.GetWidget(self.db, self.characterKey, instance.id) ~= instance then return false end
+    if (bar ~= "top" and bar ~= "bottom") or (alignment ~= "left" and alignment ~= "center" and alignment ~= "right") then return false end
+    if self:GetProfile().placement ~= "both" and bar ~= self:GetProfile().placement then return false end
+    local sourceBar, sourceAlignment = self:EffectiveBar(instance), instance.alignment
+    local destination, source, originalIndex = {}, {}, nil
+    for _, sibling in ipairs(self:DisplayInstances(bar, alignment)) do
+        if sibling == instance then originalIndex = #destination+1 else destination[#destination+1] = sibling end
+    end
+    if not finite(index) or index % 1 ~= 0 then return false end
+    index = math.max(1, math.min(#destination+1, index))
+    if sourceBar == bar and sourceAlignment == alignment and originalIndex == index then return false end
+    if sourceBar ~= bar or sourceAlignment ~= alignment then
+        for _, sibling in ipairs(self:DisplayInstances(sourceBar, sourceAlignment)) do
+            if sibling ~= instance then source[#source+1] = sibling end
+        end
+    end
+    table.insert(destination, index, instance)
+    local function assign(items, targetBar, targetAlignment)
+        local members = {}
+        for order, sibling in ipairs(items) do
+            sibling.bar, sibling.alignment, sibling.order = targetBar, targetAlignment, order
+            members[sibling.id] = true
+        end
+        local cursor, sidebar = 1, self:SidebarInstances()
+        for position, sibling in ipairs(sidebar) do
+            if members[sibling.id] then sidebar[position] = items[cursor]; cursor = cursor+1 end
+        end
+    end
+    assign(source, sourceBar, sourceAlignment)
+    assign(destination, bar, alignment)
+    self:Rebuild()
+    return true
 end
 
 function Menubar:ReorderWidget(instance, delta)
@@ -682,11 +809,19 @@ function Menubar:DestroyWidget(widget)
     widget._menubarEpoch = {}
     self:Call(widget, "destroy")
     widget.frame:Hide()
-    for _, script in ipairs({ "OnEnter", "OnLeave", "OnClick", "OnMouseWheel" }) do widget.frame:SetScript(script, nil) end
+    for _, script in ipairs({ "OnEnter", "OnLeave", "OnClick", "OnMouseWheel", "OnMouseDown", "OnMouseUp", "OnDragStart", "OnDragStop" }) do
+        widget.frame:SetScript(script, nil)
+    end
+    widget.frame:RegisterForDrag()
 end
 
 function Menubar:RebuildNow()
+    if self.GameMenu and self.GameMenu.CombatLayoutLocked and self.GameMenu:CombatLayoutLocked() then
+        self.pendingRebuild = true
+        return
+    end
     phase(self, function()
+        if self.UI.CancelWidgetDrag then self.UI:CancelWidgetDrag() end
         if self.UI.CloseBarMenu then self.UI:CloseBarMenu() end
         self.UI.contextToken = nil
         if self.pendingDefaults then self.pendingDefaults = nil; self:EnsureDefaults() end
@@ -745,6 +880,7 @@ end
 function Menubar:Layout()
 
     if not self.ready then return end
+    if self.GameMenu and self.GameMenu.CombatLayoutLocked and self.GameMenu:CombatLayoutLocked() then return end
 
     local profile = self:GetProfile()
 
@@ -797,6 +933,7 @@ function Menubar:Layout()
     end
 
     self.dirty = false
+    if self.GameMenu and self.GameMenu.SyncCombatWidgets then self.GameMenu:SyncCombatWidgets() end
 
 end
 
@@ -904,6 +1041,9 @@ local function updateTimers(elapsed)
 end
 
 eventFrame:SetScript("OnEvent", function(_, event, ...)
+    if event == "PLAYER_REGEN_ENABLED" and Menubar.ready and Menubar.GameMenu and Menubar.GameMenu.SyncCombatWidgets then
+        Menubar.dirty = true -- Also prepare icons first added/reloaded during combat.
+    end
     if event == "PLAYER_LOGIN" or (not Menubar.ready and (event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_ENABLED")) then Menubar:Start()
     elseif Menubar.ready and (event == "DISPLAY_SIZE_CHANGED" or event == "UI_SCALE_CHANGED") then
         Menubar:Rebuild()
@@ -912,6 +1052,7 @@ end)
 
 eventFrame:SetScript("OnUpdate", function(_, elapsed)
     if not Menubar.ready or not finite(elapsed) or elapsed < 0 then return end
+    if Menubar.GameMenu then Menubar.GameMenu:Tick(elapsed) end
     Menubar:FlushWork()
     phase(Menubar, updateTimers, elapsed)
 end)
