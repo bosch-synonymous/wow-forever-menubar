@@ -14,9 +14,11 @@ $mailSource = Join-Path $core 'src\menubar-mail'
 $durabilitySource = Join-Path $core 'src\menubar-durability'
 $professionSource = Join-Path $core 'src\menubar-profession'
 $classicSource = Join-Path $core 'src\menubar-classic'
+$bagsSource = Join-Path $core 'src\menubar-bags'
 $builder = Join-Path $core 'tools\Build.ps1'
 New-Item -ItemType Directory -Path $coreSource, $timeSource, $socialSource, $performanceSource, $mailSource, $durabilitySource, $professionSource, (Split-Path -Parent $builder) -Force | Out-Null
 New-Item -ItemType Directory -Path $classicSource | Out-Null
+New-Item -ItemType Directory -Path $bagsSource | Out-Null
 Copy-Item -LiteralPath (Join-Path $repository 'tools\Build.ps1') -Destination $builder
 $validCoreToc = "## Interface: 16001`n## Version: 0.6.0`nCore.lua`n"
 Set-Content -LiteralPath (Join-Path $coreSource 'Menubar.toc') -Value $validCoreToc -NoNewline
@@ -35,6 +37,8 @@ Set-Content -LiteralPath (Join-Path $professionSource 'Menubar_Profession.toc') 
 Set-Content -LiteralPath (Join-Path $professionSource 'Profession.lua') -Value '-- Packaging fixture only.'
 Set-Content -LiteralPath (Join-Path $classicSource 'Menubar_Classic.toc') -Value "## Interface: 16001`n## Dependencies: Menubar`nClassic.lua`n"
 Set-Content -LiteralPath (Join-Path $classicSource 'Classic.lua') -Value '-- Packaging fixture only.'
+Set-Content -LiteralPath (Join-Path $bagsSource 'Menubar_Bags.toc') -Value "## Interface: 16001`n## Dependencies: Menubar`nBags.lua`n"
+Set-Content -LiteralPath (Join-Path $bagsSource 'Bags.lua') -Value '-- Packaging fixture only.'
 $distributionFiles = @(
     (Join-Path $core 'LICENSE'), (Join-Path $core 'README.md'), (Join-Path $core 'CHANGELOG.md')
 )
@@ -173,6 +177,10 @@ Assert-SourcesUnchanged $before
 $classicOutput = Join-Path $fixture 'classic-mixed-case'
 & $builder -Widgets @('Classic', 'classic', 'CLASSIC', 'Time') -OutputDirectory $classicOutput | Out-Null
 Check-Package $classicOutput @('Classic', 'Time')
+
+$bagsOutput = Join-Path $fixture 'bags-case-normalization'
+& $builder -Widgets @('Bags', 'bags', 'BAGS', 'Time') -OutputDirectory $bagsOutput | Out-Null
+Check-Package $bagsOutput @('Bags', 'Time')
 Assert-SourcesUnchanged $before
 
 # Updating all selected loader declarations is sufficient for a later interface;

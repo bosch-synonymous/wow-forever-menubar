@@ -4,7 +4,7 @@ A configurable menu bar for **World of Warcraft: Forever**, inspired by Macintos
 
 Put a bar at the top, bottom, or both edges of the screen. Arrange widgets on the left, centre or right, and choose a Mac OS 7.6 (Harmony), Mac OS 8.1 (Platinum), Mac OS X (Aqua), macOS 27 (Liquid Glass) or Warcraft appearance. Adjust the height, fonts and colours to suit your interface. Each theme in an appearance profile remembers its own bar and popup fonts, text colours and background opacity. Use **Menus and tooltips** to adjust the widget popups.
 
-The bundle includes fifteen optional widget addons: **Ammo, Classic Buttons, Currency, Durability, Eyes, Location, Mail, Network, Performance, Professions, Reputation, Social, Time, Volume and XP**. Enable the widget addons you want, then configure their displays in Menubar's settings. Layouts and widget preferences are saved per character; appearance profiles are shared across your characters.
+The bundle includes sixteen optional widget addons: **Ammo, Bags, Classic Buttons, Currency, Durability, Eyes, Location, Mail, Network, Performance, Professions, Reputation, Social, Time, Volume and XP**. Enable the widget addons you want, then configure their displays in Menubar's settings. Layouts and widget preferences are saved per character; appearance profiles are shared across your characters.
 
 ## Getting started
 
@@ -25,9 +25,13 @@ Use the widget list to add, remove, arrange and configure your displays. When up
 
 Left-click the core Menubar icon to open Character, Spellbook, Professions, Talents, Legacy, Quest Log, Guild & Communities, Group Finder, Account Collections, Shop, Help or the Game Menu. Menubar's settings, Add widget and bar placement controls are in the **Menubar** submenu. Right-click the core icon for settings directly. Game entries open with a mouse click; use the original game keybindings for keyboard access.
 
-Each theme has its own icon artwork. Under **Game menu**, **Use colour icons** enables familiar icon colours in Warcraft themes; it defaults off and is disabled for Mac themes. Each theme remembers its choice. The Group Finder entry uses Blizzard's eye and follows its queue animation state. The independent Group Finder widget has its own setting for the minimap queue icon.
+Drag a game window by its title bar to move it. Menubar adds this automatically where the window has no existing drag controls. Moved windows remember their position per character across reloads and logins. Use **Reset game window positions** in Menubar settings to return to the game’s normal placement. Movement is available outside combat. The full-screen map keeps its native layout.
 
-**Hide Blizzard micro menu** is optional and defaults off. Turning it off restores the original controls without a reload. Bags and action bars keep their layout. Visibility changes wait until combat ends; game-window entries in the core dropdown are unavailable during combat. A notification mark on the core icon indicates a native menu notification or unspent talent points.
+Each theme has its own icon artwork. **Shop symbol**, under **Game menu**, chooses **Automatic (OS locale)**, **$**, **£**, **€** or **¥ (Yen / Yuan)**. Automatic estimates a symbol from the OS locale, falling back to the game locale when unavailable; unknown regions use $. This is an icon preference, and a manual choice overrides the estimate. The choice is shared by the core menu and individual Shop button across themes.
+
+Under **Game menu**, **Use colour icons** enables familiar icon colours in Warcraft themes; it defaults off and is disabled for Mac themes. Each theme remembers its choice. The Group Finder entry uses Blizzard's eye and follows its queue animation state. The independent Group Finder widget has its own setting for the minimap queue icon.
+
+**Hide Blizzard micro menu** is optional and defaults off. Turning it off restores the original controls without a reload. Bags and action bars keep their layout. Visibility changes wait until combat ends; game-window entries in the core dropdown are unavailable during combat. A notification mark on the core icon indicates a native menu notification or unspent talent points. Blizzard’s micro-menu callout popups are suppressed while its strip is hidden or a Menubar Talents button is visible; the notification marks remain.
 
 ## Individual game buttons
 
@@ -42,6 +46,18 @@ Enable **Menubar: Classic Buttons** to add independent icons for each game-menu 
 Left-click opens that window, Shift-left-click opens the widget menu, and right-click opens its settings. Icons follow the current theme and Warcraft colour-icon preference. Group Finder retains its native animated eye; notification marks appear on the relevant buttons. Settings remain accessible during combat. Tooltips show each destination's original keybinding.
 
 Restart the client after installing the new Classic Buttons addon so it appears in the addon list.
+
+## Bags
+
+Enable **Menubar: Bags** for a single themed sack icon. Left-click opens or closes all bags, including when using individual bag windows. Alt-left-click opens or closes the keyring. **Show free bag slots** adds a compact count and defaults on. The count includes general-purpose storage; specialty and reagent capacity appears separately in the tooltip, with a breakdown by bag.
+
+**Hide Blizzard bag bar** defaults on. Turn it off, disable the widget or remove its last hiding instance to restore the original bar. Changes wait until combat ends. The original bar is temporarily visible during Edit Mode, or while you carry a bag or quiver on your cursor outside combat. To replace a bag, pick up the replacement from your inventory and drop it onto the original equipped bag slot; the bar hides again when you finish or cancel. Bag windows, their contents and existing inventory addons keep their normal behavior.
+
+## Share a location
+
+Alt-left-click **Location** to insert a map pin for your current position directly into chat. You can also choose **Insert map pin into chat** from the Shift-left-click menu. Insertion keeps an active draft and never sends the message; press Enter when you are ready. Ordinary left-click still toggles the world map.
+
+Sharing uses Forever’s native map-pin links, so recipients can use them without Menubar. It does not move your existing waypoint. Maps without a readable player position or native waypoint support report that sharing is unavailable.
 
 ## Professions
 

@@ -2,7 +2,7 @@
 
 local Model, Layout = MenubarModel, MenubarLayout
 
-local Menubar = { NativeStatusBars = MenubarNativeStatusBars, NativeMinimapIcons = MenubarNativeMinimapIcons, API_VERSION = 1, VERSION = "0.12.17", CAPABILITIES = {
+local Menubar = { NativeStatusBars = MenubarNativeStatusBars, NativeMinimapIcons = MenubarNativeMinimapIcons, API_VERSION = 1, VERSION = "0.12.25", CAPABILITIES = {
     directClick = true, guardedCallbacks = true, retainedContexts = true, eventOnly = true, widgetGroups = true,
     nativeMinimapIcons = MenubarNativeMinimapIcons ~= nil,
 }, types = {}, runtime = {}, dormant = {}, bars = {} }
@@ -934,6 +934,7 @@ function Menubar:Layout()
 
     self.dirty = false
     if self.GameMenu and self.GameMenu.SyncCombatWidgets then self.GameMenu:SyncCombatWidgets() end
+    if self.GameMenu and self.GameMenu.UpdateAlerts then self.GameMenu:UpdateAlerts() end
 
 end
 
@@ -968,6 +969,7 @@ function Menubar:Start()
     self.ready = true
     self:EnsureDefaults()
     self:Rebuild()
+    if self.GameWindows then self.GameWindows:Start() end
     if self.UI and self.UI.RegisterSettingsCategory then self.UI:RegisterSettingsCategory() end
 end
 

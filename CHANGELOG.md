@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Temporarily reveals the original bag bar when picking up a bag or quiver outside combat, so equipped bags can be replaced with native drag and drop. It hides again after finishing or cancelling.
+- Fixes Location map-pin sharing on Forever by reading the decoded waypoint coordinates without requiring vector methods.
+- Replaces the Bags icon with the approved drawstring sack across all seven themes. Shop now uses a distinct currency symbol, estimated from OS locale by default, with an Automatic / $ / £ / € / ¥ override under Game menu. The menu and independent Shop button share the choice.
+- Bags now dims its icon and slot count when Settings, the Game Menu or native bag restrictions block interaction. Its normal and keyring actions respect those windows, including with prepared combat input.
+- Adds **Bags**: one themed icon to open or close all bags, an optional free general-slot count, a per-bag tooltip and reversible hiding of Blizzard’s bag bar. Specialty and reagent space is counted separately.
+- Alt-left-click Location to insert a native map pin directly into an unsent chat draft. The Shift-left-click menu offers the same action. Existing draft text and waypoints are preserved.
+- Makes game windows opened by the Classic Buttons draggable by their title bars where they have no existing drag controls. Positions are saved per character across reloads and logins, with a reset action in settings; movement pauses in combat and the full-screen map keeps its normal layout.
+- Suppresses Blizzard’s micro-menu callout popups, including unspent talent points after leveling, while the original strip is hidden or a Menubar Talents button is visible. Menubar notification marks remain available.
+
 ## 0.12.17
 
 - Adds themed game-window shortcuts to the core dropdown, including keybinding hints, notifications and Blizzard’s animated Group Finder eye.

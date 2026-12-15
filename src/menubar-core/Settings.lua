@@ -1075,6 +1075,13 @@ function UI:OpenSettings()
     end
     self:Toggle("Rounded outer corners", profile.roundedCorners, function(value) change("roundedCorners", value) end)
     self:Section("Game menu")
+    self:Select("Shop symbol", profile.shopSymbol, {
+        { value = "auto", label = "Automatic (OS locale)" },
+        { value = "dollar", label = "$ (Dollar)" },
+        { value = "pound", label = "£ (Pound)" },
+        { value = "euro", label = "€ (Euro)" },
+        { value = "yen", label = "¥ (Yen / Yuan)" },
+    }, function(value) change("shopSymbol", value) end)
     self:Toggle("Use colour icons", profile.gameMenuColourIcons,
         function(value) change("gameMenuColourIcons", value) end,
         function() return MenubarSkins.IsWarcraft(profile.theme) end)
@@ -1137,6 +1144,10 @@ function UI:OpenSettings()
     end
     self:Number("Top line thickness", profile.topLineSize, 0, 6, function(value) change("topLineSize", value) end, true)
     self:Number("Bottom line thickness", profile.bottomLineSize, 0, 6, function(value) change("bottomLineSize", value) end, true)
+    if Host.GameWindows then
+        self:Section("Game windows")
+        self:Action("Reset game window positions", function() Host.GameWindows:ResetPositions() end)
+    end
     self:Section("Reset appearance")
     self:Action("Restore to defaults", function()
         local placement, menu = profile.placement, profile.coreMenuBar

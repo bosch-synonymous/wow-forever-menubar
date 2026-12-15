@@ -18,12 +18,13 @@ from pathlib import Path
 
 OUTPUT = Path(__file__).resolve().parents[1] / "src/menubar-core/Media/GameMenu/icons.tga"
 ROLES = ("character", "spellbook", "professions", "talents", "legacy", "quests",
-         "guild", "collections", "shop", "help", "game")
+         "guild", "collections", "shop", "help", "game", "bags", "shop-pound", "shop-euro", "shop-yen")
 FAMILIES = ("harmony", "platinum", "aqua", "glass", "warcraft", "colour")
 CELL, COLUMNS, ROWS = 32, 16, 8
 COLOURS = ((246, 231, 198), (128, 175, 222), (212, 170, 82), (237, 157, 75),
            (234, 191, 87), (255, 218, 65), (238, 222, 177), (121, 169, 217),
-           (242, 192, 63), (247, 122, 105), (242, 237, 222))
+           (242, 192, 63), (247, 122, 105), (242, 237, 222), (204, 170, 111),
+           (242, 192, 63), (242, 192, 63), (242, 192, 63))
 INK = (29, 28, 33)
 
 
@@ -80,8 +81,73 @@ class Drawing:
         return result
 
 
+def currency(d, role, ink):
+    """Original font-independent glyphs, matching the approved 16px studies."""
+    kind = {"shop": "dollar", "shop-pound": "pound", "shop-euro": "euro", "shop-yen": "yen"}[role]
+    if d.pixel:
+        patterns = {
+            "dollar": ("....K....", "..KKKKK..", ".K..K..K.", ".K..K....", "..K.K....", "...KK....",
+                       "....KK...", "....K.K..", "....K..K.", ".K..K..K.", "..KKKKK..", "....K...."),
+            "pound": ("....KKKK.", "...K....K", "..K......", "..K......", "..K......", "KKKKKKK..",
+                      "..K......", "..K......", "..K......", ".K.......", "KKKKKKKK."),
+            "euro": ("....KKKK.", "..KK....K", ".K.......", ".K.......", "KKKKKKKK.", ".K.......",
+                     "KKKKKKK..", ".K.......", ".K.......", "..KK....K", "....KKKK."),
+            "yen": ("K.......K", ".K.....K.", "..K...K..", "...K.K...", "....K....", ".KKKKKKK.",
+                    "....K....", ".KKKKKKK.", "....K....", "....K....", "....K...."),
+        }
+        pattern = patterns[kind]
+        top = (16-len(pattern))//2
+        for y, line in enumerate(pattern):
+            for x, mark in enumerate(line):
+                if mark == "K": d.rect(3+x, top+y, 1, 1, ink)
+        return
+    if kind == "dollar":
+        d.stroke([(11,3), (9,2), (6,2), (4,3.5), (4,5), (6,7), (10,8), (12,10), (11,12), (9,13), (6,13), (4,12)], 1.7, ink)
+        d.stroke([(8,1), (8,15)], 1.2, ink)
+    elif kind == "pound":
+        d.stroke([(11,3), (10,2), (7,2), (5.5,3.5), (5.5,6), (6,9), (5.5,12), (4,14), (12,14)], 1.7, ink)
+        d.stroke([(3,8), (10,8)], 1.7, ink)
+    elif kind == "euro":
+        d.stroke([(12,3), (10,2), (7,2), (4.5,4), (4,7), (4,10), (6,13), (9,14), (12,13)], 1.7, ink)
+        d.stroke([(2,6.5), (10,6.5)], 1.4, ink)
+        d.stroke([(2,9.5), (9,9.5)], 1.4, ink)
+    else:
+        d.stroke([(3,2), (8,7), (13,2)], 1.7, ink)
+        d.stroke([(8,7), (8,14)], 1.7, ink)
+        for y in (8,10.5): d.stroke([(4,y), (12,y)], 1.3, ink)
+
+
+def sack(d, ink, platinum=False):
+    if not d.pixel:
+        clear = (255,255,255,0)
+        d.polygon([(5,1), (7,2), (10,1), (10.5,3), (9.4,5.1), (12.3,7.4), (14,11.3),
+                   (12,14), (4,14), (2,12), (3.1,8.3), (5.8,5.1), (5,3)], ink)
+        d.stroke([(5.8,5.6), (9.7,5.6)], .95, clear)
+        d.stroke([(10.5,10), (11.1,12)], .85, clear)
+        return
+    outline, cream, light, tan, shade = (37,35,37), (239,222,177), (255,246,215), (202,161,103), (137,101,64)
+    shape = Drawing(pixel=True)
+    shape.polygon([(5,1), (7,2), (10,1), (10,3), (9,5), (12,7), (14,11), (12,14),
+                   (4,14), (2,12), (3,8), (6,5), (5,3)], cream)
+    for y in range(16):
+        for x in range(16):
+            i = y*16+x
+            if shape.data[i][3]: d.data[i] = shape.data[i]
+            elif any(0 <= x+dx < 16 and 0 <= y+dy < 16 and shape.data[(y+dy)*16+x+dx][3]
+                     for dx,dy in ((1,0), (-1,0), (0,1), (0,-1))): d.data[i] = (*outline,255)
+    d.polygon([(10,7), (12,9), (13,11), (11,13), (5,13), (4,12), (10,12)], tan)
+    d.rect(5,5,6,1,shade); d.rect(6,6,4,1,shade)
+    d.rect(5,9,1,3,light); d.rect(10,9,1,3,shade)
+    if platinum:
+        palette = {cream:(217,223,235), light:(250,252,255), tan:(159,174,198), shade:(96,113,146)}
+        d.data = [(*palette.get(p[:3],p[:3]),p[3]) for p in d.data]
+
+
 def symbol(d, role, ink, clear=(255, 255, 255, 0)):
     """The shared modern/Warcraft silhouette, independently drawn geometry."""
+    if role.startswith("shop"):
+        currency(d, role, ink)
+        return
     if role == "character":
         d.circle(8, 4.7, 2.8, ink)
         d.polygon([(1.8, 14), (2, 11), (3.4, 9), (6, 8), (10, 8), (12.6, 9), (14, 11), (14.2, 14)], ink)
@@ -118,9 +184,8 @@ def symbol(d, role, ink, clear=(255, 255, 255, 0)):
         for x in (3.4, 12.6):
             for y in (4, 7.4):
                 d.rect(x-.55, y, 1.1, 1.4, clear)
-    elif role == "shop":
-        d.stroke([(5, 6), (5, 3.5), (6.3, 2), (9.7, 2), (11, 3.5), (11, 6)], 1.5, ink)
-        d.polygon([(3, 5.7), (13, 5.7), (14, 14), (2, 14)], ink)
+    elif role == "bags":
+        sack(d, ink)
     elif role == "help":
         d.stroke([(5.5, 4.2), (5.7, 2.9), (7, 2), (9.1, 2), (10.5, 3), (10.7, 4.6),
                   (10, 6), (8, 7.4), (8, 9.5)], 1.9, ink)
@@ -136,6 +201,13 @@ def symbol(d, role, ink, clear=(255, 255, 255, 0)):
 
 
 def classic(d, role, platinum):
+    if role == "bags":
+        sack(d, INK, platinum)
+        return
+    if role.startswith("shop"):
+        # Currency marks follow popup ink even on classic selected rows.
+        currency(d, role, (255,255,255))
+        return
     dark, white = INK, (255, 253, 242)
     pale, grey = (216, 218, 231), (140, 144, 164)
     gold, brown, blue = (242, 203, 83), (151, 99, 55), (95, 139, 208)
@@ -195,10 +267,6 @@ def classic(d, role, platinum):
         d.rect(5, 3, 6, 1, dark)
         d.rect(5, 4, 1, 2, dark); d.rect(10, 4, 1, 2, dark)
         d.rect(3, 7, 10, 1, white); d.rect(6, 9, 4, 3, blue)
-    elif role == "shop":
-        outlined([(3, 6), (13, 6), (14, 14), (2, 14)], gold)
-        d.stroke([(5, 6), (5, 3), (6, 2), (10, 2), (11, 3), (11, 6)], 1.3, dark)
-        d.rect(3, 7, 1, 5, white)
     elif role == "help":
         # Original compact yellow Guide-inspired badge, not a chat balloon.
         outlined([(5, 1), (11, 1), (14, 4), (14, 9), (11, 12), (5, 12), (2, 9), (2, 4)], (246, 232, 126))
@@ -233,7 +301,7 @@ def generate():
             if row < 2:
                 classic(d, role, family == "platinum")
             else:
-                ink = COLOURS[col] if family == "colour" else (255, 255, 255)
+                ink = COLOURS[col] if family == "colour" and not role.startswith("shop") else (255, 255, 255)
                 if role == "help" and family in ("aqua", "glass"):
                     d.circle(8, 8, 6.9, ink); d.circle(8, 8, 5.6, (255,255,255,0))
                     # Fit the question within its ring without shrinking strokes.
@@ -245,7 +313,7 @@ def generate():
             for y in range(CELL):
                 for x in range(CELL):
                     red, green, blue, alpha = pixels[y*CELL+x]
-                    if family == "aqua":
+                    if family == "aqua" and not role.startswith("shop"):
                         shade = 1 - .15*y/(CELL-1)
                         red, green, blue = (round(v*shade) for v in (red,green,blue))
                     offset = ((row*CELL+y)*width+col*CELL+x)*4

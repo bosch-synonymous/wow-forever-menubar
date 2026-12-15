@@ -5,6 +5,8 @@ local names = { "CharacterMicroButton", "SpellbookMicroButton", "ProfessionMicro
 local function fixture()
     local Stub = dofile(root .. "/tests/wow_stub.lua"); Stub.Install()
     MenubarDB, issecretvalue, LFGEyeTemplateMixin, Kiosk, C_GameRules, DISALLOW_FRAME_TOGGLING = nil, nil, nil, nil, nil, nil
+    MainMenuMicroButton_SetAlertsEnabled, HelpTip = nil, nil
+    GetOSLocale, GetLocale = function() return "enUS" end, function() return "enUS" end
     Enum = {}
     IsShiftKeyDown = function() return false end
     IsControlKeyDown = function() return false end
@@ -102,6 +104,19 @@ local function fixture()
         local prefix = (IsAltKeyDown and IsAltKeyDown() and "alt-" or "")
             .. (IsControlKeyDown() and "ctrl-" or "") .. (IsShiftKeyDown() and "shift-" or "")
         local kind = button:GetAttribute(prefix .. "type1") or button:GetAttribute("*type1")
+        if mouseButton == "LeftButton" and kind == "macro" then
+            local equalMacro = button:GetAttribute(prefix .. "macrotext1") or button:GetAttribute("*macrotext1")
+            local entry = self.game:Entry("bags")
+            assert(equalMacro == entry.macro or equalMacro == entry.altMacro, "only the fixed native bag actions are supported here")
+            local function record(name)
+                self.calls[#self.calls+1] = { name = name, macro = equalMacro }
+                if self.onNativeBags then self.onNativeBags() end
+            end
+            local run = assert(loadstring(equalMacro:sub(6)))
+            setfenv(run, setmetatable({ ToggleAllBags = function() record("native-all-bags") end,
+                ToggleBag = function(id) assert(id == -2); record("native-keyring") end, KEYRING_CONTAINER = -2 }, { __index = _G }))
+            run()
+        end
         if mouseButton == "LeftButton" and kind == "click" then
             local target = button:GetAttribute("*clickbutton1")
             if not target:IsEnabled() then return end

@@ -50,6 +50,7 @@ Model.DefaultProfile = {
     spacing = 12,
     hideMicroMenu = false,
     gameMenuColourIcons = false,
+    shopSymbol = "auto",
 }
 
 Model.Themes = {
@@ -242,6 +243,8 @@ function Model.NormalizeProfile(profile)
     profile.themeTextSettings = memory
     profile.coreMenuBar = validPlacements[profile.coreMenuBar] and profile.coreMenuBar or "both"
     profile.hideMicroMenu = profile.hideMicroMenu == true
+    local shopSymbols = { auto=true, dollar=true, pound=true, euro=true, yen=true }
+    if not shopSymbols[profile.shopSymbol] then profile.shopSymbol = "auto" end
     profile.roundedCorners = profile.roundedCorners ~= false
     profile.background = color(profile.background, defaults.background)
     profile.topLine = color(profile.topLine, defaults.topLine)

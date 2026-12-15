@@ -75,6 +75,9 @@
 		{
 			"name": "menubar-xp",
 			"path": "src/menubar-xp"
+		},
+		{
+			"path": "src/menubar-bags"
 		}
 	],
 	"settings": {

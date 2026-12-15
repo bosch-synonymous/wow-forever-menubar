@@ -2,6 +2,7 @@
 -- Providers use the public widget methods; only Core touches secure input.
 local Host, Game = Menubar, Menubar.GameMenu
 Host.CAPABILITIES.gameMenuWidgets = true
+Host.CAPABILITIES.bagWidget = true
 local function combat() return type(InCombatLockdown) == "function" and InCombatLockdown() == true end
 
 -- Combat input must be bound before lockdown, rather than leased on hover.
@@ -67,7 +68,7 @@ function Game:SyncCombatWidgets()
                             if IsControlKeyDown() or IsShiftKeyDown() then
                                 self:SetAttribute("*type1", nil)
                             else
-                                self:SetAttribute("*type1", "click")
+                                self:SetAttribute("*type1", self:GetAttribute("menubar-type") or "click")
                             end
                         end
                     ]])
@@ -105,8 +106,7 @@ function Game:SyncCombatWidgets()
                     end
                     button:SetSize(rect[3], rect[4])
                     button:SetFrameStrata(frame:GetFrameStrata()); button:SetFrameLevel(frame:GetFrameLevel()+4)
-                    button:SetAttribute("*clickbutton1", _G[entry.button])
-                    button:SetAttribute("*type1", "click")
+                    self:BindNativeAction(button, entry)
                     button:SetAttribute("menubar-active", true)
                     button.bound = entry
                 end
@@ -206,7 +206,7 @@ function Game:SetWidgetAction(widget, id)
     end
     local content = widget.content or widget.frame
     local size = math.max(1, math.min(16, content:GetHeight()))
-    widget:SetWidth(size+8)
+    if entry.id ~= "bags" then widget:SetWidth(size+8) end
     widget:SetText(entry.title) -- Retain a readable name in overflow menus.
     widget.label:SetText("")
     local icon = widget.gameMenuTexture

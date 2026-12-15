@@ -44,11 +44,57 @@ local actions = {
     { id = "help", title = "Help", button = "HelpMicroButton", rule = "HelpPanelDisabled" },
     { id = "game", title = "Game Menu", button = "MainMenuMicroButton", binding = "TOGGLEGAMEMENU" },
 }
+-- Bags is a widget-only destination, outside the twelve micro-menu entries.
+local bagGuard = "/run if not (GameMenuFrame and GameMenuFrame:IsShown()) and not (SettingsPanel and SettingsPanel:IsShown()) then "
+local bagsAction = { id = "bags", title = "Bags", button = "MainMenuBarBackpackButton", binding = "OPENALLBAGS",
+    macro = bagGuard .. "ToggleAllBags() end", altMacro = bagGuard .. "ToggleBag(KEYRING_CONTAINER) end" }
 local columns = { character = 0, spellbook = 1, professions = 2, talents = 3, legacy = 4,
-    quests = 5, guild = 6, collections = 7, shop = 8, help = 9, game = 10 }
+    quests = 5, guild = 6, collections = 7, shop = 8, help = 9, game = 10, bags = 11 }
+local shopColumns = { dollar = 8, pound = 12, euro = 13, yen = 14 }
+-- Icon preference estimate only: the locale does not establish billing currency.
+-- Euro-area membership checked against ECB's 2026 country list (including BG).
+-- https://www.ecb.europa.eu/euro/intro/html/index.en.html
+local euroRegions = { AT=true, BE=true, BG=true, CY=true, DE=true, EE=true, ES=true, FI=true,
+    FR=true, GR=true, HR=true, IE=true, IT=true, LT=true, LU=true, LV=true, MT=true,
+    NL=true, PT=true, SI=true, SK=true }
+local function localeRegion(getter)
+    if type(getter) ~= "function" then return end
+    local ok, value = pcall(getter)
+    if not ok then return end
+    if not public(value) then return nil, true end
+    if type(value) ~= "string" or #value > 32 then return end
+    value = value:gsub("_", "-")
+    local language, region = value:match("^(%a%a)(%a%a)$")
+    if not region then language, region = value:match("^(%a%a)%-(%a%a)$") end
+    if not region then language, region = value:match("^(%a%a)%-%a%a%a%a%-(%a%a)$") end
+    if language and region then return region:upper() end
+end
+
+function Game:ShopSymbol(profile)
+    local preference = profile and profile.shopSymbol
+    if public(preference) and type(preference) == "string" and shopColumns[preference] then return preference end
+    local region, restricted = localeRegion(GetOSLocale)
+    if not region and not restricted then region = localeRegion(GetLocale) end
+    if region == "GB" then return "pound" end
+    if euroRegions[region] then return "euro" end
+    if region == "JP" or region == "CN" then return "yen" end
+    return "dollar"
+end
 
 function Game:Entry(id)
+    if id == "bags" then return bagsAction end
     for _, entry in ipairs(actions) do if entry.id == id then return entry end end
+end
+
+function Game:BindNativeAction(button, entry)
+    -- Forever's native SecureTemplates supports macrotext. The one fixed bags
+    -- macro reaches ToggleAllBags through native hardware execution, avoiding
+    -- an insecure call that would taint container setup and item actions.
+    button:SetAttribute("*clickbutton1", entry.macro and nil or _G[entry.button])
+    button:SetAttribute("*macrotext1", entry.macro)
+    button:SetAttribute("alt-macrotext1", entry.altMacro)
+    button:SetAttribute("menubar-type", entry.macro and "macro" or "click")
+    button:SetAttribute("*type1", entry.macro and "macro" or "click")
 end
 
 function Host:GetGameMenuActions()
@@ -61,6 +107,17 @@ function Game:Availability(entry, combatReady)
     if combat() and not combatReady then return false, "Available after combat." end
     if public(DISALLOW_FRAME_TOGGLING) and DISALLOW_FRAME_TOGGLING then return false, "Game windows are temporarily unavailable." end
     if type(Kiosk) == "table" and type(Kiosk.IsEnabled) == "function" and Kiosk.IsEnabled() then return false, "Unavailable in this game mode." end
+    if entry.id == "bags" then
+        -- The backpack is outside DisableMicroButtons. Match the two native
+        -- windows that lock the micro menu, and the container's own eligibility.
+        for _, name in ipairs({ "GameMenuFrame", "SettingsPanel" }) do
+            if call(_G[name], "IsShown") == true then return false, "Available after closing this game window." end
+        end
+        if type(ContainerFrame_AllowedToOpenBags) == "function" then
+            local ok, allowed = pcall(ContainerFrame_AllowedToOpenBags)
+            if not ok or not boolean(allowed) or not allowed then return false, "Bags are temporarily unavailable." end
+        end
+    end
     local rules = type(Enum) == "table" and Enum.GameRule
     local rule = type(rules) == "table" and rules[entry.rule]
     if rule and type(C_GameRules) == "table" and type(C_GameRules.IsGameRuleActive) == "function" then
@@ -291,8 +348,7 @@ function Game:ArmNativeClick(row, item, current, token, entry, widget)
     proxy:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", rect[1], rect[2])
     proxy:SetSize(rect[3], rect[4])
     proxy:SetFrameStrata(row:GetFrameStrata()); proxy:SetFrameLevel(row:GetFrameLevel()+5)
-    proxy:SetAttribute("*clickbutton1", _G[entry.button])
-    proxy:SetAttribute("*type1", "click")
+    self:BindNativeAction(proxy, entry)
     if widget and Host.UI.BindWidgetDragSource then proxy:RegisterForDrag("LeftButton")
     else proxy:RegisterForDrag() end
     self.nativeLease = { row = row, item = item, current = current, token = token, rect = rect, entry = entry, target = _G[entry.button], widget = widget }
@@ -300,14 +356,14 @@ function Game:ArmNativeClick(row, item, current, token, entry, widget)
 end
 
 function Game:ApplyIcon(texture, id, profile, ink)
-    local column = columns[id]
+    local column = id == "shop" and shopColumns[self:ShopSymbol(profile)] or columns[id]
     if not column then return false end
     local row = rows[profile.theme]
     local coloured = row == 0 or row == 1
     if not row then row = profile.gameMenuColourIcons == true and 5 or 4; coloured = row == 5 end
     texture:SetTexture(sheet)
     texture:SetTexCoord(column/16, (column+1)/16, row/8, (row+1)/8)
-    if coloured then texture:SetVertexColor(1, 1, 1, 1)
+    if coloured and id ~= "shop" then texture:SetVertexColor(1, 1, 1, 1)
     else texture:SetVertexColor(unpack(ink or profile.textColor)) end
     return true
 end
@@ -362,7 +418,11 @@ function Game:Tick(delta)
     if self.gameButtonRestore then self:RestoreGameButton() end
     if self.nativeLease and not self.nativeLease.current() then self:ClearNativeClick() end
     self.badgeElapsed = (self.badgeElapsed or 0)+delta
-    if self.badgeElapsed >= .5 then self.badgeElapsed = 0; self:UpdateBadge() end
+    if self.badgeElapsed >= .5 then
+        self.badgeElapsed = 0
+        self:UpdateBadge()
+        self:UpdateAlerts()
+    end
 end
 
 local function eyeState()
@@ -506,7 +566,7 @@ function Game:Populate(root, current, wrap)
                 self:ApplyIcon(texture, action.id, profile, ink)
                 frame.menubarGameMenuIcon = texture
                 local family = rows[profile.theme]
-                frame.menubarGameMenuTint = (family and family >= 2) or (not family and not profile.gameMenuColourIcons)
+                frame.menubarGameMenuTint = action.id == "shop" or (family and family >= 2) or (not family and not profile.gameMenuColourIcons)
             end
             local dot = frame:AttachTexture()
             self:StyleNotification(dot, true) -- Managed textures can retain fields across native resets.
@@ -545,27 +605,137 @@ local function visibleCore()
     return false
 end
 
-function Game:Restore()
+local function maskInput(masks, target)
+    local enabled, read = call(target, "IsMouseEnabled")
+    if not read or not boolean(enabled) then return false end
+    local saved = masks[target] or {}
+    masks[target] = saved
+    if saved.mouse == nil or enabled then saved.mouse = enabled end
+    if not enabled then return true end
+    if not write(target, "EnableMouse", false) then return false end
+    enabled, read = call(target, "IsMouseEnabled")
+    return read and enabled == false
+end
+
+local function maskAlpha(masks, target)
+    local value, read = call(target, "GetAlpha")
+    if not read or not alpha(value) then return false end
+    local saved = masks[target] or {}
+    masks[target] = saved
+    if saved.alpha == nil or value ~= 0 then saved.alpha = value end
+    if value == 0 then return true end
+    if not write(target, "SetAlpha", 0) then return false end
+    value, read = call(target, "GetAlpha")
+    return read and value == 0
+end
+
+local function restoreMasks(masks)
     local complete = true
-    for target, saved in pairs(self.masks) do
+    for target, saved in pairs(masks) do
         local restored = true
         if saved.alpha ~= nil then
             local value, ok = call(target, "GetAlpha")
             if not ok or not alpha(value) then restored = false
-            elseif value == 0 then
-                restored = write(target, "SetAlpha", saved.alpha) and call(target, "GetAlpha") == saved.alpha
+            elseif value == 0 and saved.alpha ~= 0 then
+                restored = write(target, "SetAlpha", saved.alpha)
+                value, ok = call(target, "GetAlpha")
+                restored = restored and ok and value == saved.alpha
             end
         end
         if saved.mouse ~= nil then
             local value, ok = call(target, "IsMouseEnabled")
             if not ok or not boolean(value) then restored = false
-            elseif value == false then
-                restored = write(target, "EnableMouse", saved.mouse) and call(target, "IsMouseEnabled") == saved.mouse and restored
+            elseif value == false and saved.mouse then
+                restored = write(target, "EnableMouse", true) and restored
+                value, ok = call(target, "IsMouseEnabled")
+                restored = restored and ok and value == true
             end
         end
-        if restored then self.masks[target] = nil else complete = false end
+        if restored then masks[target] = nil else complete = false end
     end
     return complete
+end
+
+function Game:Restore()
+    return restoreMasks(self.masks)
+end
+
+-- Forever's alert switch rewrites shared pulse state read by PlayerSpellsFrame
+-- before it updates action bar grids. Leave that state and all close callbacks
+-- to Blizzard. Only mask the rendered MicroButtons HelpTip and its close button.
+local tips, observed = {}, {}
+local function releaseTip(frame)
+    if tips[frame] and restoreMasks(tips[frame]) then tips[frame] = nil end
+end
+
+local function microTip(frame)
+    if not object(frame) or not object(frame.info) then return false end
+    local system = frame.info.system
+    if not public(system) or system ~= "MicroButtons" then return false end
+    local shown, read = call(frame, "IsShown")
+    return read and shown == true
+end
+
+local function maskTip(frame)
+    if not object(frame.CloseButton) then return end
+    if combat() then
+        local allowed, read = call(frame, "CanChangeProtectedState")
+        if not read or allowed ~= true then return end
+    end
+    -- These frames are pooled. Secure an immediate restore on native dismissal
+    -- before borrowing one, even if another system reuses it in the same tick.
+    if observed[frame] == nil then
+        observed[frame] = write(frame, "HookScript", "OnHide", releaseTip)
+    end
+    if not observed[frame] then return end
+    local masks = tips[frame] or {}
+    tips[frame] = masks
+    if not maskInput(masks, frame) or not maskInput(masks, frame.CloseButton)
+        or not maskAlpha(masks, frame) then releaseTip(frame) end
+end
+
+local function syncTips(wanted)
+    for frame in pairs(tips) do
+        if not wanted or not microTip(frame) then releaseTip(frame) end
+    end
+    if not wanted or not object(HelpTip) then return end
+    local pool = HelpTip.framePool
+    if not object(pool) or type(pool.EnumerateActive) ~= "function" then return end
+    for frame in pool:EnumerateActive() do
+        if microTip(frame) then maskTip(frame) end
+    end
+end
+
+local function updateTips()
+    local ok, reason = pcall(syncTips, Game.alertsSuppressed)
+    if ok then Game.alertsFailure = nil; return end
+    if not public(reason) or type(reason) ~= "string" then reason = "details unavailable" end
+    if Game.alertsFailure ~= reason then
+        Game.alertsFailure = reason
+        Host.Print("Micro-menu callout control failed: " .. reason .. ". It will retry.")
+    end
+end
+
+function Game:UpdateAlerts()
+    local wanted = Host.ready and ((Host:GetProfile().hideMicroMenu == true and visibleCore()) or next(self.masks) ~= nil)
+    if not wanted and Host.ready then
+        for _, widget in pairs(Host.runtime) do
+            if widget.gameMenuAction and widget.gameMenuAction.id == "talents" and not widget.failed
+                and Host:IsCurrentWidget(widget) and widget.frame:IsVisible() then wanted = true; break end
+        end
+    end
+    self.alertsSuppressed = wanted == true
+    if not wanted and not next(tips) then return end
+    -- Catch level-up popups before the first paint. The existing pulse also
+    -- handles late loading, failed post-hook registration and pending restores.
+    if wanted and object(HelpTip) and self.alertsObserved ~= HelpTip
+        and type(HelpTip.Show) == "function" and type(hooksecurefunc) == "function" then
+        self.alertsObserved = HelpTip
+        pcall(hooksecurefunc, HelpTip, "Show", function()
+            if Game.alertsSuppressed or next(tips) then updateTips() end
+        end)
+    end
+    updateTips()
 end
 
 function Game:UpdateNative()
@@ -589,19 +759,10 @@ function Game:UpdateNative()
     if type(target.GetChildren) ~= "function" then self.status = "Blizzard's micro menu cannot be hidden safely."; return end
     local collected, children = pcall(function() return { target:GetChildren() } end)
     if not collected then self.status = "Blizzard's micro menu cannot be hidden safely."; return end
-    local value, read = call(target, "GetAlpha")
-    if not read or not alpha(value) then self.status = "Blizzard's micro menu cannot be hidden safely."; return end
-    local saved = self.masks[target] or {}; self.masks[target] = saved
-    if saved.alpha == nil or value ~= 0 then saved.alpha = value end
-    local ok = value == 0 or (write(target, "SetAlpha", 0) and call(target, "GetAlpha") == 0)
+    local ok = maskAlpha(self.masks, target)
     children[#children+1] = target
     for _, child in ipairs(children) do
-        local enabled, readable = call(child, "IsMouseEnabled")
-        if readable and boolean(enabled) then
-            local old = self.masks[child] or {}; self.masks[child] = old
-            if old.mouse == nil or enabled then old.mouse = enabled end
-            if enabled then ok = write(child, "EnableMouse", false) and call(child, "IsMouseEnabled") == false and ok end
-        else ok = false end
+        ok = maskInput(self.masks, child) and ok
     end
     if not ok then
         self:Restore()

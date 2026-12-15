@@ -328,9 +328,10 @@ local function coordinates(instance)
         local floorID = call(C_Minimap.GetUiMapID)
         if positiveID(floorID) and floorID ~= mapID and mapTypeForID(floorID) == 4 then
             x, y = playerPosition(floorID)
+            mapID = floorID
         end
     end
-    if x ~= nil then return { x = x * 100, y = y * 100 } end
+    if x ~= nil then return { x = x * 100, y = y * 100, mapID = mapID } end
 end
 
 local coordinateFormats = { [0] = "%.0f, %.0f", "%.1f, %.1f", "%.2f, %.2f" }
@@ -437,7 +438,41 @@ local function update(widget)
     widget:SetText(name .. suffix)
 end
 
+local function pinLink()
+    local point = coordinates(currentInstance())
+    if not point or not positiveID(point.mapID) then return nil, "Your current map position is unavailable." end
+    if call(C_Map.CanSetUserWaypointOnMap, point.mapID) ~= true then return nil, "Map pins are not available here." end
+    local x, y = math.floor(point.x * 100 + .5), math.floor(point.y * 100 + .5)
+    -- Native worldmap links encode normalized coordinates in ten-thousandths.
+    -- Constructing one does not replace the player's existing user waypoint.
+    local label = readable(MAP_PIN_HYPERLINK) and type(MAP_PIN_HYPERLINK) == "string" and MAP_PIN_HYPERLINK or "Map Pin Location"
+    local link = string.format("|cffffff00|Hworldmap:%d:%d:%d|h[%s]|h|r", point.mapID, x, y, label)
+    local decoded = call(C_Map.GetUserWaypointFromHyperlink, link)
+    if type(decoded) ~= "table" or not positiveID(decoded.uiMapID) or decoded.uiMapID ~= point.mapID then
+        return nil, "The client could not create a map-pin link."
+    end
+    -- Forever's decoded waypoint position has x/y fields without Vector2DMixin methods.
+    local read, dx, dy = pcall(function() return decoded.position.x, decoded.position.y end)
+    if not read or not normalized(dx) or not normalized(dy) or math.abs(dx-x/10000) > .00011 or math.abs(dy-y/10000) > .00011 then
+        return nil, "The client could not validate the map-pin coordinates."
+    end
+    return link
+end
+
+local function share(widget)
+    local link, message = pinLink()
+    widget.locationMessage = message
+    if not link then Menubar.Print(message); return false end
+    local util = ChatFrameUtil
+    if type(util) == "table" and call(util.InsertLink, link) then return true end
+    if type(util) == "table" and type(util.OpenChat) == "function" then util.OpenChat(link); return true end
+    widget.locationMessage = "Chat insertion is unavailable."
+    Menubar.Print(widget.locationMessage)
+    return false
+end
+
 local function click(widget)
+    if type(IsAltKeyDown) == "function" and IsAltKeyDown() then return share(widget) end
     widget.locationMessage = nil
     if not readable(ToggleWorldMap) or type(ToggleWorldMap) ~= "function" then
         widget.locationMessage = "World map is unavailable."
@@ -465,6 +500,7 @@ local function tooltip(widget, tip)
     if status.subzonePvP == true and not status.subzonePvPRestricted then
         tip:AddDoubleLine("PvP subzone", "Yes")
     end
+    tip:AddLine("Alt-left-click: insert a map pin into chat.", .65, .65, .65, true)
     if widget.locationMessage then tip:AddLine(widget.locationMessage, 0.65, 0.65, 0.65, true) end
 end
 
@@ -513,5 +549,8 @@ Menubar:RegisterWidgetType({
     defaultPlacement = { bar = "top", alignment = "left", order = 1, sidebarOrder = 8 },
     update = update,
     click = click,
+    contextMenu = function(widget, menu)
+        menu:CreateButton("Insert map pin into chat", widget:MenuCallback(function() share(widget) end))
+    end,
     tooltip = tooltip,
 })

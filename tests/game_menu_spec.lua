@@ -482,4 +482,252 @@ check("reinitializing a game row for the native eye clears its old icon and igno
     equal(row.menubarGameMenuEntry, nil)
 end)
 
+local function nativeAlerts()
+    local active, alerts = {}, { switches = 0, hooks = 0, closes = 0 }
+    MainMenuMicroButton_SetAlertsEnabled = function() alerts.switches = alerts.switches+1 end
+    HelpTip = { framePool = { EnumerateActive = function() return pairs(active) end } }
+    function HelpTip:Show(parent, info, frame)
+        frame.info = info
+        active[frame] = true
+        frame:Show()
+        return true
+    end
+    hooksecurefunc = function(owner, key, after)
+        equal(owner, HelpTip); equal(key, "Show")
+        alerts.hooks = alerts.hooks+1
+        local original = owner[key]
+        owner[key] = function(...)
+            local result = original(...)
+            after(...)
+            return result
+        end
+    end
+    function alerts:newTip(system)
+        local frame = CreateFrame("Frame", nil, UIParent)
+        frame.CloseButton = CreateFrame("Button", nil, frame)
+        frame:SetAlpha(.8)
+        frame:SetScript("OnHide", function()
+            active[frame], frame.info = nil, nil
+            self.closes = self.closes+1
+        end)
+        HelpTip:Show(UIParent, { system = system }, frame)
+        return frame
+    end
+    alerts.talent = alerts:newTip("MicroButtons")
+    alerts.other = alerts:newTip("Other")
+    return alerts
+end
+
+local function checkTip(frame, masked)
+    equal(frame:IsShown(), true)
+    equal(frame:GetAlpha(), masked and 0 or .8)
+    equal(frame:IsMouseEnabled(), not masked)
+    equal(frame.CloseButton:IsMouseEnabled(), not masked)
+end
+
+check("masking level-up tips never changes shared alert state or closes native tips", function()
+    local f = fixture(); local alerts = nativeAlerts()
+    f.host:GetProfile().hideMicroMenu = true; f.host:Rebuild()
+    equal(alerts.switches, 0); checkTip(alerts.talent, true); checkTip(alerts.other, false)
+    f.notices = true; f.game:Tick(.5)
+    equal(f.host.bars.top.menu.gameMenuBadge:IsShown(), true)
+    for _ = 1, 4 do f.game:Tick(.5); f.host:Rebuild() end
+    equal(alerts.hooks, 1); equal(alerts.closes, 0)
+    for _, name in ipairs({"Talents", "Spellbook"}) do
+        local row, item = f:row(name); item.onEnter(row)
+        f:hardwareClick(f.game.nativeProxy)
+    end
+    equal(f.calls[1].target, TalentMicroButton); equal(f.calls[2].target, SpellbookMicroButton)
+    f.host:GetProfile().hideMicroMenu = false; f.host:Rebuild()
+    checkTip(alerts.talent, false); equal(alerts.switches, 0)
+end)
+
+check("a pooled tip restores immediately and can be reused before the next pulse", function()
+    local f = fixture(); local alerts = nativeAlerts()
+    f.host:GetProfile().hideMicroMenu = true; f.host:Rebuild()
+    local frame = alerts.talent
+    local handler = frame:GetScript("OnHide")
+    for _ = 1, 3 do
+        frame:Hide(); equal(frame:GetAlpha(), .8); equal(frame.CloseButton:IsMouseEnabled(), true)
+        equal(HelpTip:Show(UIParent, { system = "EditMode" }, frame), true)
+        checkTip(frame, false)
+        frame:Hide(); HelpTip:Show(UIParent, { system = "MicroButtons" }, frame)
+        checkTip(frame, true); equal(frame:GetScript("OnHide"), handler)
+    end
+    equal(alerts.closes, 6); equal(alerts.switches, 0)
+end)
+
+check("visible Talents widgets share suppression and retain their own notification marks", function()
+    local f = fixture(); local alerts = nativeAlerts()
+    dofile(root .. "/src/menubar-classic/Classic.lua")
+    local first = f.host:AddWidget("classic_talents")
+    local second = f.host:AddWidget("classic_talents")
+    checkTip(alerts.talent, true)
+    f.notices = true; f.host:RefreshWidget(first.id)
+    equal(f.host.runtime[first.id].gameMenuMark:IsShown(), true)
+    f.host:RemoveWidget(first.id); checkTip(alerts.talent, true)
+    f.host:RemoveWidget(second.id); checkTip(alerts.talent, false)
+    equal(alerts.switches, 0)
+end)
+
+check("callouts follow bar visibility and preserve outside alpha and disabled input", function()
+    local f = fixture(); local alerts = nativeAlerts()
+    alerts.talent.CloseButton:EnableMouse(false)
+    f.host:GetProfile().hideMicroMenu = true; f.host:Rebuild()
+    checkTip(alerts.talent, true)
+    alerts.talent:SetAlpha(.3)
+    f.host.bars.top:Hide(); f.game:UpdateNative(); f.game:Tick(.5)
+    equal(alerts.talent:GetAlpha(), .3); equal(alerts.talent.CloseButton:IsMouseEnabled(), false)
+    f.host.bars.top:Show(); f.game:UpdateNative(); f.game:Tick(.5)
+    checkTip(alerts.talent, true)
+    f.host:GetProfile().hideMicroMenu = false; f.host:Rebuild()
+    equal(alerts.talent:GetAlpha(), .3); equal(alerts.switches, 0)
+end)
+
+check("late callouts require a dismissal observer and safe input before suppression", function()
+    local f = fixture()
+    f.host:GetProfile().hideMicroMenu = true; f.host:Rebuild()
+    local alerts = nativeAlerts()
+    local attempts = 0
+    alerts.talent.HookScript = function() attempts = attempts+1; return false end
+    hooksecurefunc = nil
+    f.game:Tick(.5); f.game:Tick(.5)
+    checkTip(alerts.talent, false); equal(attempts, 1)
+    local frame = alerts:newTip("MicroButtons")
+    frame.CloseButton.CanChangeProtectedState = function() return false end
+    f.game:Tick(.5); checkTip(frame, false)
+    frame.CloseButton.CanChangeProtectedState = function() return true end
+    f.game:Tick(.5); checkTip(frame, true)
+    frame.CloseButton.CanChangeProtectedState = function() return false end
+    f.host:GetProfile().hideMicroMenu = false; f.host:Rebuild()
+    equal(frame.CloseButton:IsMouseEnabled(), false)
+    frame.CloseButton.CanChangeProtectedState = function() return true end
+    f.game:Tick(.5); checkTip(frame, false)
+    equal(alerts.switches, 0)
+end)
+
+check("new combat tips need readable ownership and permission to change input", function()
+    local f = fixture(); local alerts = nativeAlerts()
+    f.host:GetProfile().hideMicroMenu = true; f.host:Rebuild()
+    f:enterCombat()
+    local frame = alerts:newTip("MicroButtons")
+    checkTip(frame, false)
+    frame.CanChangeProtectedState = function() return false end
+    f.game:Tick(.5); checkTip(frame, false)
+    frame.CanChangeProtectedState = function() return true end
+    frame.CloseButton.CanChangeProtectedState = function() return false end
+    f.game:Tick(.5); checkTip(frame, false)
+    frame.CloseButton.CanChangeProtectedState = function() return true end
+    local secret = {}
+    issecretvalue = function(value) return value == secret end
+    frame.info.system = secret
+    f.game:Tick(.5); checkTip(frame, false)
+    frame.info.system = "MicroButtons"
+    f.game:Tick(.5); checkTip(frame, true)
+    f:leaveCombat()
+end)
+
+check("combat deferral keeps callouts masked until the native strip is actually restored", function()
+    local f = fixture(); local alerts = nativeAlerts()
+    f.host:GetProfile().hideMicroMenu = true; f.host:Rebuild()
+    f:enterCombat(); f.host:GetProfile().hideMicroMenu = false; f.host:Rebuild(); f.game:Tick(.5)
+    checkTip(alerts.talent, true)
+    f:leaveCombat(); f.game:UpdateNative(); f.game:Tick(.5)
+    checkTip(alerts.talent, false); equal(alerts.switches, 0)
+end)
+
+check("Shop automatic symbols use the OS region before game language", function()
+    local f = fixture(); local profile = f.host:GetProfile()
+    equal(profile.shopSymbol, "auto")
+    GetLocale = function() return "deDE" end
+    GetCurrentRegion = function() error("server region is not the player's locale") end
+    for locale, expected in pairs({ enGB="pound", enUS="dollar", enAU="dollar", frCA="dollar",
+        frFR="euro", deDE="euro", ptPT="euro", bgBG="euro", fiFI="euro", jaJP="yen",
+        zhCN="yen", zhTW="dollar", enCH="dollar", ["en-IE"]="euro", ["zh_Hans_CN"]="yen" }) do
+        GetOSLocale = function() return locale end
+        equal(f.game:ShopSymbol(profile), expected)
+    end
+end)
+
+check("Shop fallback distinguishes absent malformed failed and restricted OS locale reads", function()
+    local f = fixture(); local profile = f.host:GetProfile()
+    GetLocale = function() return "frFR" end
+    for _, getter in ipairs({ function() end, function() return "bad" end,
+        function() error("transient OS lookup failure") end }) do
+        GetOSLocale = getter; equal(f.game:ShopSymbol(profile), "euro")
+    end
+    GetOSLocale = nil; equal(f.game:ShopSymbol(profile), "euro")
+    GetLocale = function() return "?" end; equal(f.game:ShopSymbol(profile), "dollar")
+    local secret = {}; issecretvalue = function(value) return rawequal(value, secret) end
+    GetOSLocale = function() return secret end
+    GetLocale = function() error("a restricted OS locale must not trigger a fallback read") end
+    equal(f.game:ShopSymbol(profile), "dollar")
+end)
+
+check("Shop overrides persist through normalization profiles and all seven themes", function()
+    local f = fixture(); local profile = f.host:GetProfile()
+    GetOSLocale = function() error("manual override must not inspect locale") end
+    GetLocale = GetOSLocale
+    for _, choice in ipairs({ "dollar", "pound", "euro", "yen" }) do
+        profile.shopSymbol = choice
+        MenubarModel.NormalizeProfile(profile)
+        for _, theme in ipairs({ "system7", "macos8", "macosx", "macos27", "warcraftBrown", "warcraftBlack", "warcraftRed" }) do
+            MenubarModel.ApplyTheme(profile, theme)
+            equal(profile.shopSymbol, choice); equal(f.game:ShopSymbol(profile), choice)
+        end
+        local copy = MenubarModel.CreateProfile(f.host.db, "Copy " .. choice, "Default")
+        equal(copy.shopSymbol, choice)
+    end
+    profile.shopSymbol = "invalid"; MenubarModel.NormalizeProfile(profile); equal(profile.shopSymbol, "auto")
+end)
+
+check("Shop variants share font-independent artwork in the menu and independent button", function()
+    local f = fixture(); local profile = f.host:GetProfile()
+    dofile(root .. "/src/menubar-classic/Classic.lua")
+    local instance = f.host:AddWidget("classic_shop")
+    local widget = f.host.runtime[instance.id]
+    for choice, column in pairs({ dollar=8, pound=12, euro=13, yen=14 }) do
+        profile.shopSymbol = choice; widget:Refresh()
+        equal(widget.gameMenuTexture.texCoords[1], column/16)
+        local row = f:row("Shop")
+        equal(row.menubarGameMenuIcon.texCoords[1], column/16)
+        equal(row.menubarGameMenuTint, true)
+    end
+end)
+
+check("Shop monochrome marks follow popup ink and selection in every theme", function()
+    for _, theme in ipairs({ "system7", "macos8", "macosx", "macos27", "warcraftBrown", "warcraftBlack", "warcraftRed" }) do
+        local f = fixture(); local profile = f.host:GetProfile(); MenubarModel.ApplyTheme(profile, theme)
+        profile.gameMenuColourIcons = true; profile.shopSymbol = "pound"
+        local texture = UIParent:CreateTexture()
+        f.game:ApplyIcon(texture, "shop", profile, { .2, .3, .4, 1 })
+        equal(texture.vertexColor[1], .2); equal(texture.vertexColor[2], .3)
+        local native = MenuVariants.GetDefaultContextMenuMixin()
+        native.Generate = function() end; native.GetChildExtentPadding = function() return { width=0, height=0 } end
+        local row, item = f:row("Shop"); local icon = row.menubarGameMenuIcon
+        row:OnEnter(item)
+        local red, green, blue = row.fontString:GetTextColor()
+        equal(icon.vertexColor[1], red); equal(icon.vertexColor[2], green); equal(icon.vertexColor[3], blue)
+    end
+end)
+
+check("Shop symbol settings offer automatic and manual choices on Mac and Warcraft profiles", function()
+    local f = fixture(); local profile = f.host:GetProfile()
+    local function control()
+        f.host.UI:OpenSettings()
+        for _, item in ipairs(f.host.UI.window.controls) do if item.caption == "Shop symbol" then return item end end
+        error("missing Shop symbol control")
+    end
+    for _, theme in ipairs({ "system7", "macos8", "warcraftBrown" }) do
+        MenubarModel.ApplyTheme(profile, theme)
+        local dropdown = control(); assert(dropdown:IsEnabled())
+        dropdown:CloseMenu(); dropdown:OpenMenu()
+        local item = f.Stub.MenuItem(f.Stub.menus[#f.Stub.menus], "£ (Pound)")
+        assert(item); item.callback(); equal(profile.shopSymbol, "pound")
+        dropdown = control(); dropdown:CloseMenu(); dropdown:OpenMenu()
+        item = f.Stub.MenuItem(f.Stub.menus[#f.Stub.menus], "Automatic (OS locale)")
+        assert(item); item.callback(); equal(profile.shopSymbol, "auto")
+    end
+end)
+
 print(passed .. " game-menu tests passed")
