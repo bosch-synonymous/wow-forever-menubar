@@ -3,7 +3,7 @@
 ## Notes: A compact bag shortcut and optional free-slot count for Menubar.
 ## Author: bosch-synonymous
 ## X-License: MIT
-## Version: 0.1.2
+## Version: 0.1.3
 ## Dependencies: Menubar
 
 Bags.lua

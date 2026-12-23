@@ -1,5 +1,5 @@
 -- Original Menubar Bags provider. Bag opening uses core-owned native secure
--- input; this provider only reads capacity and masks the native bag-bar UI.
+-- input. The optional B shortcut selects the native Open All Bags binding.
 local Host = Menubar
 if not Host.CAPABILITIES or not Host.CAPABILITIES.bagWidget then
     Host.Print("Bags requires a newer Menubar core. Update Menubar and restart the game.")
@@ -24,6 +24,64 @@ end
 -- Requests combine across duplicates, and survive widget redraws. We change
 -- neither native visibility, protected handlers, parents nor bag geometry.
 local claims, masks, monitor, elapsed = {}, {}, nil, 0
+local shortcuts, owner, active, busy, shortcutMessage = {}
+local function binding(overrides)
+    local ok, action = pcall(GetBindingAction, "B", overrides)
+    if ok and public(action) and type(action) == "string" then return action end
+end
+
+-- Only borrow the plain backpack key. Keep the override on its own frame so
+-- removing the last request can never clear another feature's bindings.
+local function syncShortcut()
+    if busy then return end
+    local wanted = next(shortcuts) ~= nil
+    if combat() then
+        if wanted ~= (active == true) then shortcutMessage = "B will update after combat." end
+        return
+    end
+    local saved, live = binding(false), binding(true)
+    local eligible = wanted and saved == "TOGGLEBACKPACK"
+    if active and (not eligible or live ~= "OPENALLBAGS") then
+        busy = true
+        local ok, result = pcall(ClearOverrideBindings, owner)
+        busy = nil
+        if not ok or not public(result) or result == false then
+            shortcutMessage = "Unable to restore B yet."
+            return
+        end
+        active, live = false, binding(true)
+    end
+    shortcutMessage = nil
+    if not wanted then
+        owner:UnregisterEvent("UPDATE_BINDINGS")
+        owner:UnregisterEvent("PLAYER_REGEN_ENABLED")
+    elseif live == "OPENALLBAGS" then
+        return
+    elseif not eligible or live ~= saved then
+        shortcutMessage = "B is unchanged. This option only applies when B opens the backpack."
+    elseif type(SetOverrideBinding) == "function" and type(ClearOverrideBindings) == "function" then
+        busy = true
+        local ok, result = pcall(SetOverrideBinding, owner, false, "B", "OPENALLBAGS")
+        busy = nil
+        active = ok and public(result) and result ~= false
+        if not active or binding(true) ~= "OPENALLBAGS" then shortcutMessage = "Unable to override B." end
+    else
+        shortcutMessage = "The B shortcut is unavailable."
+    end
+end
+
+local function requestShortcut(widget, enabled)
+    if (shortcuts[widget] == true) == enabled then return end
+    shortcuts[widget] = enabled or nil
+    if not owner then
+        owner = CreateFrame("Frame")
+        owner:SetScript("OnEvent", syncShortcut)
+    end
+    owner:RegisterEvent("UPDATE_BINDINGS")
+    owner:RegisterEvent("PLAYER_REGEN_ENABLED")
+    syncShortcut()
+end
+
 local synchronize
 local function restore(target, saved)
     if saved.alpha ~= nil then
@@ -162,6 +220,7 @@ local function snapshot()
 end
 local function display(widget)
     widget:SetGameMenuAction("bags")
+    requestShortcut(widget, widget.settings.openAllWithB == true)
     local state = snapshot()
     widget.bagsState = state
     local icon, content = widget.gameMenuTexture, widget.content or widget.frame
@@ -198,6 +257,7 @@ local function display(widget)
     request(widget, widget.settings.hideBagBar == true)
 end
 local function clear(widget)
+    requestShortcut(widget, false)
     request(widget, false)
     widget:SetGameMenuAction(nil)
     widget.label:SetAlpha(1)
@@ -205,10 +265,11 @@ local function clear(widget)
 end
 Host:RegisterWidgetType({
     id = "bags", name = "Bags", retainOnDisable = true,
-    defaults = { showFreeSlots = true, hideBagBar = true },
+    defaults = { showFreeSlots = true, hideBagBar = true, openAllWithB = false },
     settings = {
         { key = "showFreeSlots", label = "Show free bag slots", type = "toggle" },
         { key = "hideBagBar", label = "Hide Blizzard bag bar", type = "toggle" },
+        { key = "openAllWithB", label = "Open all bags with B", type = "toggle" },
     },
     defaultPlacement = { bar = "top", alignment = "right", sidebarOrder = 16 },
     interval = .25, events = { "BAG_UPDATE_DELAYED", "PLAYER_ENTERING_WORLD", "PLAYER_EQUIPMENT_CHANGED" },
@@ -218,6 +279,9 @@ Host:RegisterWidgetType({
     tooltip = function(widget, tip)
         tip:AddLine("Bags"); tip:AddLine("Keep your belongings close.", 1, 1, 1)
         tip:AddLine("Alt-left-click: open or close the keyring.", .65, .65, .65, true)
+        if widget.settings.openAllWithB then
+            tip:AddLine(shortcutMessage or "B opens all bags, including the reagent bag.", .65, .65, .65, true)
+        end
         if widget.settings.hideBagBar then
             tip:AddLine("Pick up a bag to reveal the original bag bar for swapping.", .65, .65, .65, true)
         end

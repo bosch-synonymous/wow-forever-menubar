@@ -28,10 +28,33 @@ function Game:ReleaseCombatWidget(widget)
     if combat() then Host.pendingRebuild = true; return end
     button:Hide()
     button:SetAttribute("menubar-active", nil)
-    button:SetAttribute("*type1", nil)
-    button:SetAttribute("*clickbutton1", nil)
+    self:ClearNativeAction(button)
     button.bound = nil
     if self.combatButtons then self.combatButtons[widget] = nil end
+end
+
+-- Combat actions are fixed before lockdown. Keep blocked presses off the
+-- secure target with an ordinary input cover on the widget, never by
+-- changing the protected button or hooking Blizzard's bag controls.
+local function updateBagCover(button)
+    local cover = button.bagCover
+    local blocked = button.bound and button.bound.id == "bags" and Game:BagInputBlocked() or false
+    if cover:IsShown() ~= blocked then cover:SetShown(blocked) end
+end
+
+local function prepareBagCover(widget, button)
+    local cover = button.bagCover
+    if not cover then
+        cover = CreateFrame("Frame", nil, widget.frame)
+        button.bagCover = cover
+        cover:Hide()
+        cover:SetAllPoints(widget.frame)
+        cover:EnableMouse(true)
+        button:HookScript("OnShow", updateBagCover)
+        button:HookScript("OnHide", function() cover:Hide() end)
+    end
+    cover:SetFrameLevel(button:GetFrameLevel()+1)
+    button:SetScript("OnUpdate", updateBagCover)
 end
 
 function Game:SyncCombatWidgets()
@@ -41,8 +64,7 @@ function Game:SyncCombatWidgets()
         button.bound = nil
         button:Hide()
         button:SetAttribute("menubar-active", nil)
-        button:SetAttribute("*type1", nil)
-        button:SetAttribute("*clickbutton1", nil)
+        self:ClearNativeAction(button)
     end
     for _, widget in pairs(Host.runtime) do
         local entry = widget.gameMenuAction
@@ -106,6 +128,8 @@ function Game:SyncCombatWidgets()
                     end
                     button:SetSize(rect[3], rect[4])
                     button:SetFrameStrata(frame:GetFrameStrata()); button:SetFrameLevel(frame:GetFrameLevel()+4)
+                    if entry.id == "bags" then prepareBagCover(widget, button)
+                    elseif button.bagCover then button:SetScript("OnUpdate", nil) end
                     self:BindNativeAction(button, entry)
                     button:SetAttribute("menubar-active", true)
                     button.bound = entry
@@ -196,6 +220,11 @@ function Game:SetWidgetAction(widget, id)
         and widget.gameMenuCombatButton.bound ~= entry then Host.pendingRebuild = true; return end
     if widget.gameMenuAction ~= entry then self:ReleaseWidgetClick(widget); stopEye(widget) end
     widget.gameMenuAction = entry
+    -- Switching between separate and combined bags need not change bar layout.
+    if entry.id == "bags" and not combat() and self:CombatWidgetReady(widget) then
+        local target, commands = widget.gameMenuCombatButton, self:BagCommands(false)
+        if target:GetAttribute("*macrotext1") ~= commands then target:SetAttribute("*macrotext1", commands) end
+    end
     if combat() and self:CombatWidgetReady(widget) then
         local enabled = self:Availability(entry, true)
         if widget.gameMenuTexture then widget.gameMenuTexture:SetAlpha(enabled and 1 or .45) end

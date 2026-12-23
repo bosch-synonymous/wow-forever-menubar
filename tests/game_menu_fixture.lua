@@ -97,6 +97,12 @@ local function fixture()
     function f:hardwareClick(button, mouseButton)
         mouseButton = mouseButton or "LeftButton"
         if not button:IsVisible() then return end
+        if button.bagCover then
+            local update = button:GetScript("OnUpdate")
+            if update then update(button, .016) end
+            if button.bagCover:IsVisible() and button.bagCover:IsMouseEnabled()
+                and button.bagCover:GetFrameLevel() > button:GetFrameLevel() then return end
+        end
         local before = button:GetScript("PreClick")
         if before then before(button, mouseButton) end
         -- Model the documented secure type=click forwarding contract. Actual
@@ -105,17 +111,14 @@ local function fixture()
             .. (IsControlKeyDown() and "ctrl-" or "") .. (IsShiftKeyDown() and "shift-" or "")
         local kind = button:GetAttribute(prefix .. "type1") or button:GetAttribute("*type1")
         if mouseButton == "LeftButton" and kind == "macro" then
-            local equalMacro = button:GetAttribute(prefix .. "macrotext1") or button:GetAttribute("*macrotext1")
-            local entry = self.game:Entry("bags")
-            assert(equalMacro == entry.macro or equalMacro == entry.altMacro, "only the fixed native bag actions are supported here")
-            local function record(name)
-                self.calls[#self.calls+1] = { name = name, macro = equalMacro }
-                if self.onNativeBags then self.onNativeBags() end
+            local macro = button:GetAttribute(prefix .. "macrotext1") or button:GetAttribute("*macrotext1")
+            local targets = {}
+            for command in (macro .. "\n"):gmatch("([^\n]*)\n") do
+                local name = command:match("^/click (%w+)$")
+                assert(name and self.bagTargets[name], "unexpected bag command: " .. command)
+                targets[#targets+1] = name
             end
-            local run = assert(loadstring(equalMacro:sub(6)))
-            setfenv(run, setmetatable({ ToggleAllBags = function() record("native-all-bags") end,
-                ToggleBag = function(id) assert(id == -2); record("native-keyring") end, KEYRING_CONTAINER = -2 }, { __index = _G }))
-            run()
+            self.calls[#self.calls+1] = { name = table.concat(targets, ","), macro = macro }
         end
         if mouseButton == "LeftButton" and kind == "click" then
             local target = button:GetAttribute("*clickbutton1")

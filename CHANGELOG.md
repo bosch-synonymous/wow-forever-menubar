@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Adds **Open all bags with B** to the Bags widget. This optional shortcut includes the reagent bag and preserves saved keybindings.
+- The sack now clicks Blizzard’s bag buttons directly. The previous script left combined bag slots tainted, which could interfere with later item use.
+
 - Temporarily reveals the original bag bar when picking up a bag or quiver outside combat, so equipped bags can be replaced with native drag and drop. It hides again after finishing or cancelling.
 - Fixes Location map-pin sharing on Forever by reading the decoded waypoint coordinates without requiring vector methods.
 - Replaces the Bags icon with the approved drawstring sack across all seven themes. Shop now uses a distinct currency symbol, estimated from OS locale by default, with an Automatic / $ / £ / € / ¥ override under Game menu. The menu and independent Shop button share the choice.

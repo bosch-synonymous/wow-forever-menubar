@@ -49,7 +49,9 @@ Restart the client after installing the new Classic Buttons addon so it appears 
 
 ## Bags
 
-Enable **Menubar: Bags** for a single themed sack icon. Left-click opens or closes all bags, including when using individual bag windows. Alt-left-click opens or closes the keyring. **Show free bag slots** adds a compact count and defaults on. The count includes general-purpose storage; specialty and reagent capacity appears separately in the tooltip, with a breakdown by bag.
+Enable **Menubar: Bags** for a single themed sack icon. Left-click with an empty cursor to open or close all bags. Outside combat, if only some bags are open, the sack opens the rest. In combat, it toggles the prepared bag buttons together. Alt-left-click opens or closes the keyring. **Show free bag slots** adds a compact count and defaults on. The count includes general-purpose storage; specialty and reagent capacity appears separately in the tooltip, with a breakdown by bag.
+
+**Open all bags with B** defaults off. Turn it on in the Bags widget settings to include your reagent bag when you press B. It applies only when B is bound to the backpack. Menubar leaves saved keybindings alone. Turn the option off on all Bags widgets to restore the usual action. Changes made in combat take effect afterwards.
 
 **Hide Blizzard bag bar** defaults on. Turn it off, disable the widget or remove its last hiding instance to restore the original bar. Changes wait until combat ends. The original bar is temporarily visible during Edit Mode, or while you carry a bag or quiver on your cursor outside combat. To replace a bag, pick up the replacement from your inventory and drop it onto the original equipped bag slot; the bar hides again when you finish or cancel. Bag windows, their contents and existing inventory addons keep their normal behavior.
 

@@ -45,9 +45,7 @@ local actions = {
     { id = "game", title = "Game Menu", button = "MainMenuMicroButton", binding = "TOGGLEGAMEMENU" },
 }
 -- Bags is a widget-only destination, outside the twelve micro-menu entries.
-local bagGuard = "/run if not (GameMenuFrame and GameMenuFrame:IsShown()) and not (SettingsPanel and SettingsPanel:IsShown()) then "
-local bagsAction = { id = "bags", title = "Bags", button = "MainMenuBarBackpackButton", binding = "OPENALLBAGS",
-    macro = bagGuard .. "ToggleAllBags() end", altMacro = bagGuard .. "ToggleBag(KEYRING_CONTAINER) end" }
+local bagsAction = { id = "bags", title = "Bags", button = "MainMenuBarBackpackButton", binding = "OPENALLBAGS" }
 local columns = { character = 0, spellbook = 1, professions = 2, talents = 3, legacy = 4,
     quests = 5, guild = 6, collections = 7, shop = 8, help = 9, game = 10, bags = 11 }
 local shopColumns = { dollar = 8, pound = 12, euro = 13, yen = 14 }
@@ -86,15 +84,77 @@ function Game:Entry(id)
     for _, entry in ipairs(actions) do if entry.id == id then return entry end end
 end
 
+-- Forever 71619. Even from a secure button, /run taints the pooled bag
+-- buttons. Only use Blizzard's secure /click command with fixed native names.
+-- Closing the individual backpack also closes its siblings, so click it last.
+local bagClicks = {
+    [0] = "/click MainMenuBarBackpackButton",
+    "/click CharacterBag0Slot", "/click CharacterBag1Slot",
+    "/click CharacterBag2Slot", "/click CharacterBag3Slot",
+    "/click CharacterReagentBag0Slot",
+}
+
+local allBags = table.concat(bagClicks, "\n") .. "\n" .. bagClicks[0]
+local combinedBags = bagClicks[0] .. "\n" .. bagClicks[5]
+
+local function shown(frame)
+    local value, read = call(frame, "IsShown")
+    return read and value == true
+end
+
+function Game:BagCommands(checkOpenBags)
+    local combined, known = call(ContainerFrameSettingsManager, "IsUsingCombinedBags")
+    if not known or not boolean(combined) then return bagClicks[0] end
+    if combined then
+        local includesReagent, read = call(ContainerFrameSettingsManager, "IsUsingCombinedBags", 5)
+        if not read or not boolean(includesReagent) or includesReagent then return bagClicks[0] end
+    end
+    if not checkOpenBags then return combined and combinedBags or allBags end
+    if type(C_Container) ~= "table" or type(C_Container.GetContainerNumSlots) ~= "function" then return bagClicks[0] end
+
+    -- A bank or keybinding may have left only some windows open. Read the
+    -- frames directly, without initializing Blizzard's shared bag enumerator.
+    local open, missing = {}, {}
+    if combined and shown(ContainerFrameCombinedBags) then open[0] = true end
+    for i = 1, 7 do
+        local frame = _G["ContainerFrame" .. i]
+        if shown(frame) then
+            local id, read = call(frame, "GetID")
+            if read and finite(id) and (not combined or id == 5) then open[id] = true end
+        end
+    end
+    if not open[0] then missing[1] = bagClicks[0] end
+    for id = combined and 5 or 1, 5 do
+        local ok, size = pcall(C_Container.GetContainerNumSlots, id)
+        if ok and finite(size) and size > 0 and not open[id] then missing[#missing+1] = bagClicks[id] end
+    end
+    if #missing > 0 then return table.concat(missing, "\n") end
+    if combined and open[5] then return combinedBags end
+    return bagClicks[0]
+end
+
 function Game:BindNativeAction(button, entry)
-    -- Forever's native SecureTemplates supports macrotext. The one fixed bags
-    -- macro reaches ToggleAllBags through native hardware execution, avoiding
-    -- an insecure call that would taint container setup and item actions.
-    button:SetAttribute("*clickbutton1", entry.macro and nil or _G[entry.button])
-    button:SetAttribute("*macrotext1", entry.macro)
-    button:SetAttribute("alt-macrotext1", entry.altMacro)
-    button:SetAttribute("menubar-type", entry.macro and "macro" or "click")
-    button:SetAttribute("*type1", entry.macro and "macro" or "click")
+    local bags = entry == bagsAction
+    button:SetAttribute("*clickbutton1", not bags and _G[entry.button] or nil)
+    button:SetAttribute("*macrotext1", bags and self:BagCommands(false) or nil)
+    button:SetAttribute("alt-macrotext1", bags and "/click KeyRingButton" or nil)
+    button:SetAttribute("menubar-type", bags and "macro" or "click")
+    button:SetAttribute("*type1", bags and "macro" or "click")
+end
+
+function Game:ClearNativeAction(button)
+    button:SetAttribute("*type1", nil)
+    button:SetAttribute("*clickbutton1", nil)
+    button:SetAttribute("*macrotext1", nil)
+    button:SetAttribute("alt-macrotext1", nil)
+    button:SetAttribute("menubar-type", nil)
+end
+
+function Game:BagInputBlocked()
+    -- A native bag button can store the item on the cursor instead of opening.
+    local ok, cursor = pcall(GetCursorInfo)
+    return not ok or not public(cursor) or cursor ~= nil
+        or shown(GameMenuFrame) or shown(SettingsPanel)
 end
 
 function Host:GetGameMenuActions()
@@ -110,9 +170,7 @@ function Game:Availability(entry, combatReady)
     if entry.id == "bags" then
         -- The backpack is outside DisableMicroButtons. Match the two native
         -- windows that lock the micro menu, and the container's own eligibility.
-        for _, name in ipairs({ "GameMenuFrame", "SettingsPanel" }) do
-            if call(_G[name], "IsShown") == true then return false, "Available after closing this game window." end
-        end
+        if self:BagInputBlocked() then return false, "Close settings and clear the cursor to open bags." end
         if type(ContainerFrame_AllowedToOpenBags) == "function" then
             local ok, allowed = pcall(ContainerFrame_AllowedToOpenBags)
             if not ok or not boolean(allowed) or not allowed then return false, "Bags are temporarily unavailable." end
@@ -241,8 +299,7 @@ function Game:ClearNativeClick()
     self.nativeLease = nil
     if proxy and not combat() then
         proxy:Hide()
-        proxy:SetAttribute("*type1", nil)
-        proxy:SetAttribute("*clickbutton1", nil)
+        self:ClearNativeAction(proxy)
         proxy:ClearAllPoints()
     end
 end
@@ -300,6 +357,9 @@ function Game:NativeClickButton()
         local valid = lease and lease.current() and self:Availability(lease.entry) and lease.target == _G[lease.entry.button] and rect ~= nil
         if valid then
             for i = 1, 4 do if math.abs(rect[i]-lease.rect[i]) > .01 then valid = false; break end end
+        end
+        if valid and lease.entry == bagsAction then
+            frame:SetAttribute("*macrotext1", self:BagCommands(true))
         end
         if valid then valid = self:PrepareGameButton(lease) end
         if not valid then frame:SetAttribute("*type1", nil) end
