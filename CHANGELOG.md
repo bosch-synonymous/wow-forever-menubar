@@ -1,18 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.12.26
 
-- Adds **Open all bags with B** to the Bags widget. This optional shortcut includes the reagent bag and preserves saved keybindings.
-- The sack now clicks Blizzard’s bag buttons directly. The previous script left combined bag slots tainted, which could interfere with later item use.
+- Adds the **Bags** widget. Click the sack to open or close your bags, or Alt-click for the keyring. The counter shows free general slots, with reagent and specialty space listed separately in the tooltip.
+- Turn on **Open all bags with B** in Bags settings to include the reagent bag when B is bound to your backpack. This option defaults off and preserves saved keybindings.
+- The sack uses Blizzard’s bag buttons to avoid interference with item use and recipe learning. When the original bag bar is hidden, picking up a bag or quiver outside combat reveals it for swapping.
+- Alt-click **Location** to insert a map pin into your chat draft. You can also choose **Insert map pin into chat** from the Shift-click menu.
+- Drag supported game windows by their title bars outside combat. Menubar remembers positions per character. Use **Reset game window positions** in settings to restore the default layout.
+- Choose a **Shop symbol** under **Game menu** or let Menubar select one from your system locale.
+- Hides micro-menu callouts when the original strip is hidden or a Menubar Talents button is visible. Notification marks remain visible.
 
-- Temporarily reveals the original bag bar when picking up a bag or quiver outside combat, so equipped bags can be replaced with native drag and drop. It hides again after finishing or cancelling.
-- Fixes Location map-pin sharing on Forever by reading the decoded waypoint coordinates without requiring vector methods.
-- Replaces the Bags icon with the approved drawstring sack across all seven themes. Shop now uses a distinct currency symbol, estimated from OS locale by default, with an Automatic / $ / £ / € / ¥ override under Game menu. The menu and independent Shop button share the choice.
-- Bags now dims its icon and slot count when Settings, the Game Menu or native bag restrictions block interaction. Its normal and keyring actions respect those windows, including with prepared combat input.
-- Adds **Bags**: one themed icon to open or close all bags, an optional free general-slot count, a per-bag tooltip and reversible hiding of Blizzard’s bag bar. Specialty and reagent space is counted separately.
-- Alt-left-click Location to insert a native map pin directly into an unsent chat draft. The Shift-left-click menu offers the same action. Existing draft text and waypoints are preserved.
-- Makes game windows opened by the Classic Buttons draggable by their title bars where they have no existing drag controls. Positions are saved per character across reloads and logins, with a reset action in settings; movement pauses in combat and the full-screen map keeps its normal layout.
-- Suppresses Blizzard’s micro-menu callout popups, including unspent talent points after leveling, while the original strip is hidden or a Menubar Talents button is visible. Menubar notification marks remain available.
+Restart WoW after updating so it can load the new **Menubar: Bags** addon. Existing settings are preserved.
 
 ## 0.12.17
 
