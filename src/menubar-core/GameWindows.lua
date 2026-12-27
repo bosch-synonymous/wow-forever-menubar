@@ -1,4 +1,4 @@
--- Original title-bar movement for the native Classic Button destinations.
+-- Original title-bar movement for native windows opened from widgets.
 -- Blizzard retains panel registration, scripts, tabs and secure opening. The
 -- Forever templates/panel manager were inspected at wow-ui-source e52e9b10.
 local Host = Menubar
@@ -12,13 +12,20 @@ local destinations = {
     { name = "LegacySystemFrame" },
     { name = "WorldMapFrame", map = true },
     { name = "CommunitiesFrame" },
+    { name = "FriendsFrame" }, -- Social
+    { name = "SettingsPanel" }, -- Widget settings
     { name = "LFGParentFrame" },
+    { name = "PVEFrame" }, -- Alternate group finder
     { name = "CollectionsJournal" },
     { name = "CatalogShopFrame" },
     { name = "StoreFrame" }, -- Client's alternative shop implementation.
     { name = "HelpFrame", left = 12 },
     { name = "GameMenuFrame", menu = true },
 }
+-- Forever 71619 ContainerFrame.xml includes the reagent bag and keyring.
+local bags = { { name = "ContainerFrameCombinedBags", bag = true } }
+for i = 1, 7 do bags[#bags+1] = { name = "ContainerFrame" .. i, bag = true } end
+local bagGroup = { destination = { name = "ContainerFrameContainer" } }
 local function combat() return type(InCombatLockdown) == "function" and InCombatLockdown() end
 local function public(value) return type(issecretvalue) ~= "function" or not issecretvalue(value) end
 local function number(value)
@@ -40,12 +47,38 @@ local function hasDrag(frame, movable)
     return accessible(frame) and type(frame.GetScript) == "function"
         and (frame:GetScript("OnDragStart") or (movable and frame:GetScript("OnMouseDown")))
 end
-local function nativeDragging(frame)
+local function titleMover(parent, own, title)
+    if not accessible(parent) or type(parent.GetChildren) ~= "function" then return false end
+    for _, child in ipairs({parent:GetChildren()}) do
+        if accessible(child) and child ~= own and child:IsShown() and child:IsMouseEnabled()
+            and hasDrag(child, title) then
+            -- Anonymous addon handles can be children of the title or cover
+            -- the top of the root. Ignore draggable content such as slots.
+            if title then return true end
+            local point, relative, edge, _, y = child:GetPoint(1)
+            if public(relative) and relative == parent and public(point) and public(edge)
+                and type(point) == "string" and point:match("^TOP")
+                and type(edge) == "string" and edge:match("^TOP") and number(y) and math.abs(y) <= 24 then
+                return true
+            end
+        end
+    end
+    return false
+end
+local dragKeys = { "TitleContainer", "TitleBar", "Header", "DragBar", "DragArea", "DragHandle", "Mover", "BorderFrame" }
+local function nativeDragging(frame, own)
+    if type(frame.IsUserPlaced) == "function" then
+        local placed = frame:IsUserPlaced()
+        if not public(placed) or placed then return true end
+    end
     local movable = type(frame.IsMovable) == "function" and frame:IsMovable()
-    if hasDrag(frame, movable) then return true end
-    for _, key in ipairs({ "TitleContainer", "Header", "DragBar", "DragArea", "BorderFrame" }) do
+    if hasDrag(frame, movable) or titleMover(frame, own, false) then return true end
+    for _, key in ipairs(dragKeys) do
         local child = frame[key]
-        if hasDrag(child, movable) or (accessible(child) and hasDrag(child.TitleContainer, movable)) then return true end
+        if accessible(child) then
+            if hasDrag(child, true) or hasDrag(child.TitleContainer, true)
+                or titleMover(child, own, key ~= "BorderFrame") or titleMover(child.TitleContainer, own, true) then return true end
+        end
     end
     return false
 end
@@ -63,7 +96,9 @@ local function geometry(frame)
     end
 end
 local function movable(record)
-    if not current(record) or record.foreignDrag then return false end
+    if not current(record) then return false end
+    if record.destination.bag and not bagGroup.root then return false end
+    if nativeDragging(record.frame, record.handle) then return false end
     local frame = record.frame
     if record.destination.map then
         -- Full-screen map placement belongs to Blizzard's maximize flow.
@@ -84,6 +119,59 @@ local function validPosition(position)
         and math.abs(position.x) <= 100 and math.abs(position.y) <= 100
 end
 
+local function otherBagMover()
+    -- For the Hoard manages separate bags as well as the combined backpack.
+    -- Its handles can be hidden while it still owns placement.
+    if type(ForTheHoardDB) == "table" and type(ForTheHoardDB.movement) == "table" then
+        return ForTheHoardDB.movement.enabled ~= false
+    end
+    return C_AddOns and type(C_AddOns.IsAddOnLoaded) == "function" and C_AddOns.IsAddOnLoaded("ForTheHoard")
+end
+
+-- Blizzard anchors each subsequent bag to another bag. Move only the first
+-- anchor, preserving that chain, storage order, item layout and native scale.
+-- The root changes when opening bags in a different order or switching mode.
+function Windows:BagRoot()
+    if otherBagMover() then return end
+    local root, left, top, right, bottom
+    for _, destination in ipairs(bags) do
+        local frame = _G[destination.name]
+        if accessible(frame) and frame:IsShown() then
+            local record = self.records[frame]
+            if not record or not record.ready or nativeDragging(frame, record.handle)
+                or frame:GetNumPoints() ~= 1 then return end
+            local point, relative, edge, x, y = frame:GetPoint(1)
+            if not public(point) or not public(relative) or not public(edge) or not number(x) or not number(y) then return end
+            local _, _, ratio = geometry(frame)
+            local l, t = frame:GetLeft(), frame:GetTop()
+            if not ratio or not number(l) or not number(t) then return end
+            left = math.min(left or math.huge, l * ratio)
+            top = math.max(top or -math.huge, t * ratio)
+            if not root then
+                if point == "BOTTOMRIGHT" and relative == frame:GetParent() and edge == "BOTTOMRIGHT" then
+                    record.originalPoints = { { point, relative, edge, x, y } }
+                    record.applied = nil
+                elseif not (record.applied and point == "CENTER" and relative == UIParent and edge == "BOTTOMLEFT"
+                    and math.abs(x - record.appliedX) < .01 and math.abs(y - record.appliedY) < .01) then
+                    return
+                end
+                root = record
+                local r, b = frame:GetRight(), frame:GetBottom()
+                if not number(r) or not number(b) then return end
+                right, bottom = r * ratio, b * ratio
+            else
+                local sibling = self.records[relative]
+                if point ~= "BOTTOMRIGHT" or not sibling or not sibling.destination.bag
+                    or not relative:IsShown() or (edge ~= "TOPRIGHT" and edge ~= "BOTTOMLEFT") then return end
+            end
+        end
+    end
+    if root then
+        bagGroup.width, bagGroup.height = right - left, top - bottom
+        if number(bagGroup.width) and number(bagGroup.height) and bagGroup.width > 0 and bagGroup.height > 0 then return root end
+    end
+end
+
 function Windows:SavePosition(record, x, y)
     record.position = record.position or {}
     record.position.x, record.position.y = x, y
@@ -98,6 +186,7 @@ end
 function Windows:ResetPositions()
     -- Cancel first so a retained mouse callback cannot repopulate the save.
     for _, record in pairs(self.records) do self:EndDrag(record); record.position = nil end
+    bagGroup.position = nil
     local saved = self:Storage(false)
     if saved then for key in pairs(saved) do saved[key] = nil end end
     -- A live reset uses native panel placement; non-panel windows return to
@@ -125,15 +214,24 @@ function Windows:EndDrag(record)
 end
 
 function Windows:Place(record, x, y)
-    if combat() or not movable(record) or not record.frame:IsShown() then return end
+    if combat() or not current(record) or not record.frame:IsShown() then return end
     local frame = record.frame
     local width, height, ratio, fw, fh = geometry(frame)
     if not width or not number(x) or not number(y) then return end
     -- Keep the entire window on screen when it fits. For an oversized window,
     -- keep its title bar accessible instead of hiding it above the screen.
-    x = math.max(fw / 2, math.min(width - fw / 2, x))
-    y = fh > height and height - fh / 2 or math.max(fh / 2, math.min(height - fh / 2, y))
+    local bag = record.destination.bag
+    if bag then
+        -- Bag positions use the lower right corner so opening more bags
+        -- grows the group up and left without shifting the first window.
+        x = math.min(width, math.max(bagGroup.width, x)) - fw / 2
+        y = math.min(height - bagGroup.height, math.max(0, y)) + fh / 2
+    else
+        x = math.max(fw / 2, math.min(width - fw / 2, x))
+        y = fh > height and height - fh / 2 or math.max(fh / 2, math.min(height - fh / 2, y))
+    end
     local px, py = x / ratio, y / ratio
+    if not number(px) or not number(py) then return end
     local point, relative, relativePoint, oldX, oldY = frame:GetPoint(1)
     if frame:GetNumPoints() ~= 1 or point ~= "CENTER" or relative ~= UIParent or relativePoint ~= "BOTTOMLEFT"
         or not number(oldX) or not number(oldY) or math.abs(oldX-px) > .01 or math.abs(oldY-py) > .01 then
@@ -150,27 +248,34 @@ function Windows:Place(record, x, y)
             error(message, 0)
         end
     end
+    record.applied, record.appliedX, record.appliedY = true, px, py
+    if bag then return (x + fw / 2) / width, (y - fh / 2) / height end
     return x / width, y / height
 end
 
 function Windows:BeginDrag(record, button)
-    if button ~= "LeftButton" or combat() or not movable(record) or not record.frame:IsVisible() then return end
-    -- An addon may have supplied dragging after our initial attachment.
-    if nativeDragging(record.frame) then
-        record.foreignDrag = true
-        record.handle:Hide()
-        return
+    if button ~= "LeftButton" or combat() or not record.frame:IsVisible() then return end
+    if not movable(record) then record.handle:Hide(); return end
+    local target = record
+    if record.destination.bag then
+        target = self:BagRoot()
+        if not target or target ~= bagGroup.root then self:Queue(); return end
     end
-    local width, height, ratio = geometry(record.frame)
+    local width, height, ratio = geometry(target.frame)
     if not width then return end
     local cx, cy = GetCursorPosition()
-    local x, y = record.frame:GetCenter()
+    local x, y = target.frame:GetCenter()
+    if record.destination.bag then x, y = target.frame:GetRight(), target.frame:GetBottom() end
     local parentScale = UIParent:GetEffectiveScale()
     if not number(cx) or not number(cy) or not number(x) or not number(y) then return end
     record.drag = { cursorX = cx / parentScale, cursorY = cy / parentScale, x = x * ratio, y = y * ratio }
     record.handle:SetScript("OnUpdate", function()
         local ok = self:Guard(record, "drag", function()
-            if combat() or not movable(record) or not record.frame:IsVisible() then self:EndDrag(record); return end
+            if combat() or not record.frame:IsVisible() or not movable(record)
+                or (target ~= record and not movable(target))
+                or (record.destination.bag and (target ~= bagGroup.root or otherBagMover() or not target.frame:IsShown())) then
+                self:EndDrag(record); self:Queue(); return
+            end
             if type(IsMouseButtonDown) == "function" then
                 local read, down = pcall(IsMouseButtonDown, "LeftButton")
                 if read and public(down) and down == false then self:EndDrag(record); return end
@@ -179,8 +284,8 @@ function Windows:BeginDrag(record, button)
             local mx, my = GetCursorPosition()
             local scale = UIParent:GetEffectiveScale()
             if not drag or not number(mx) or not number(my) or not number(scale) or scale <= 0 then return end
-            local nx, ny = self:Place(record, drag.x + mx / scale - drag.cursorX, drag.y + my / scale - drag.cursorY)
-            if nx then self:SavePosition(record, nx, ny) end
+            local nx, ny = self:Place(target, drag.x + mx / scale - drag.cursorX, drag.y + my / scale - drag.cursorY)
+            if nx then self:SavePosition(record.destination.bag and bagGroup or record, nx, ny) end
         end)
         if not ok then self:EndDrag(record) end
     end)
@@ -199,42 +304,52 @@ end
 function Windows:RestorePositions()
     if combat() then return end
     local resetting = self.resetPending
+    local reflow = false
     self.resetPending = nil
+    if self.bagHook then
+        bagGroup.root = nil
+        self:Guard(bagGroup, "layout", function() bagGroup.root = self:BagRoot() end)
+    end
     for _, record in pairs(self.records) do
-        self:Guard(record, "restore", function()
+        local ok = self:Guard(record, "restore", function()
             if not record.ready then return end
-            if not movable(record) or nativeDragging(record.frame) then
-                if nativeDragging(record.frame) then record.foreignDrag = true end
+            if (record.destination.bag and not record.frame:IsShown()) or not movable(record) then
                 self:EndDrag(record)
                 record.handle:Hide()
                 return
             end
             record.handle:Show()
-            if resetting and record.originalPoints then
+            if record.destination.bag and record ~= bagGroup.root then return end
+            if resetting and record.applied and record.originalPoints then
                 record.frame:ClearAllPoints()
                 for _, anchor in ipairs(record.originalPoints) do record.frame:SetPoint(unpack(anchor)) end
+                record.applied = nil
+                if UIPanelWindows and UIPanelWindows[record.destination.name] then reflow = true end
             end
-            if record.position and not record.drag and record.frame:IsShown() then
+            local position = record.destination.bag and bagGroup.position or record.position
+            if position and not record.drag and record.frame:IsShown() then
                 local width, height = geometry(record.frame)
-                if width then self:Place(record, record.position.x * width, record.position.y * height) end
+                if width then self:Place(record, position.x * width, position.y * height) end
             end
         end)
+        if not ok and record.handle then self:EndDrag(record); record.handle:Hide() end
     end
-    if resetting and type(UpdateUIPanelPositions) == "function" then UpdateUIPanelPositions() end
+    if reflow and type(UpdateUIPanelPositions) == "function" then UpdateUIPanelPositions() end
 end
 
 function Windows:Attach(destination, frame)
     local record = self.records[frame]
     if not record then
-        if not accessible(frame) or nativeDragging(frame) then return end
+        if not accessible(frame) then return end
         record = { frame = frame, destination = destination }
         local saved = self:Storage(false)
         local position = saved and saved[destination.name]
-        if validPosition(position) then record.position = { x = position.x, y = position.y } end
+        if not destination.bag and validPosition(position) then record.position = { x = position.x, y = position.y } end
         self.records[frame] = record
     end
     if record.ready or record.hookFailed then return end
     self:Guard(record, "attach", function()
+        if nativeDragging(frame, record.handle) then self.records[frame] = nil; return end
         local border = destination.map and frame.BorderFrame or frame
         if not accessible(border) then return end
         local title = destination.menu and frame.Header or border.TitleContainer
@@ -250,7 +365,14 @@ function Windows:Attach(destination, frame)
         handle:EnableMouse(true)
         handle:SetFrameLevel(title:GetFrameLevel() + 1)
         handle:ClearAllPoints()
-        if destination.menu then
+        if destination.bag then
+            -- Leave the portrait, title menu, search box and close button
+            -- accessible. Only the upper strip of the title starts a drag.
+            handle:SetPoint("TOPLEFT", border, "TOPLEFT", 60, 0)
+            handle:SetPoint("TOPRIGHT", border, "TOPRIGHT", -32, 0)
+            handle:SetHeight(8)
+            handle:Hide()
+        elseif destination.menu then
             handle:SetPoint("TOPLEFT", frame, "TOPLEFT", 24, 8)
             handle:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -24, 8)
             handle:SetHeight(30)
@@ -285,6 +407,19 @@ function Windows:Scan()
     for _, destination in ipairs(destinations) do
         local frame = _G[destination.name]
         if accessible(frame) then self:Attach(destination, frame) end
+    end
+    if type(hooksecurefunc) == "function" and type(UpdateContainerFrameAnchors) == "function" and not otherBagMover() then
+        if not self.bagHook then
+            self.bagHook = true
+            hooksecurefunc("UpdateContainerFrameAnchors", function() self:Queue() end)
+            local saved = self:Storage(false)
+            local position = saved and saved[bagGroup.destination.name]
+            if validPosition(position) then bagGroup.position = { x = position.x, y = position.y } end
+        end
+        for _, destination in ipairs(bags) do
+            local frame = _G[destination.name]
+            if accessible(frame) and accessible(frame.TitleContainer) then self:Attach(destination, frame) end
+        end
     end
     self:Queue()
 end

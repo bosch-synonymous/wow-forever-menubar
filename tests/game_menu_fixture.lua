@@ -64,6 +64,11 @@ local function fixture()
         _G[name].HasNotification = function() return f.notices end
     end
     StoreMicroButton.GetButtonContext = function() return "MicroMenu" end
+    UnitLevel = function() return f.level or 10 end
+    TalentMicroButton.GetTalentUnlockLevel = function() return f.unlockLevel or 10 end
+    C_SpecializationInfo = { HasPlayerEarnedATalentPoint = function()
+        return UnitLevel("player") >= TalentMicroButton:GetTalentUnlockLevel()
+    end }
     local function record(name)
         return function(...)
             f.calls[#f.calls+1] = { name = name, args = { ... }, menu = Menu.GetManager():GetOpenMenu() }
@@ -97,11 +102,11 @@ local function fixture()
     function f:hardwareClick(button, mouseButton)
         mouseButton = mouseButton or "LeftButton"
         if not button:IsVisible() then return end
-        if button.bagCover then
+        if button.inputCover then
             local update = button:GetScript("OnUpdate")
             if update then update(button, .016) end
-            if button.bagCover:IsVisible() and button.bagCover:IsMouseEnabled()
-                and button.bagCover:GetFrameLevel() > button:GetFrameLevel() then return end
+            if button.inputCover:IsVisible() and button.inputCover:IsMouseEnabled()
+                and button.inputCover:GetFrameLevel() > button:GetFrameLevel() then return end
         end
         local before = button:GetScript("PreClick")
         if before then before(button, mouseButton) end

@@ -127,6 +127,7 @@ local function fixture(legacy)
     end
     for _, id in ipairs(providers) do loadAddon(repositories[id], addons[id]) end
     f.host:Start(); assert(f.host.ready)
+    if not legacy then Stub.EnableAllWidgets(f.host) end
     f.widgets = {}
     for _, widget in pairs(f.host.runtime) do
         assert(not widget.failed, widget.instance.type .. ": " .. tostring(widget.failed))

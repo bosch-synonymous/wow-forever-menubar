@@ -269,7 +269,7 @@ local function loadAddon(repository, addon)
     end
 end
 local characterKey = "guid:Player-Defaults-Fixture"
-local function fixture(saved)
+local function fixture(saved, bundle)
     local Stub = dofile(root .. "/tests/wow_stub.lua"); Stub.Install()
     MenubarDB = nil
     UnitGUID = function() return "Player-Defaults-Fixture" end
@@ -280,6 +280,10 @@ local function fixture(saved)
     if type(saved) == "function" then saved = saved(MenubarModel) end
     MenubarDB = saved
     for _, id in ipairs(providers) do loadAddon(repositories[id], addons[id]) end
+    if bundle then
+        loadAddon(root, "Menubar_Classic")
+        loadAddon(root, "Menubar_Bags")
+    end
     Menubar:Start(); assert(Menubar.ready, "The actual host must initialize")
     local f = { Stub = Stub, host = Menubar, db = Menubar.db }
     f.character = MenubarModel.GetCharacter(f.db, characterKey)
@@ -318,8 +322,12 @@ local function assertInitialLayout(f, character)
     end
 end
 
-check("a fresh database loads the complete appearance and ordered settings for all fourteen providers", function()
-    local f = fixture()
+local function existingCharacter(Model)
+    return Model.Initialize(nil, characterKey)
+end
+
+check("an existing character installing the original fourteen providers keeps their declared defaults", function()
+    local f = fixture(existingCharacter)
     contains(f.profile, expected.profile, "fresh appearance")
     assertInitialLayout(f, f.character)
     equal(widgetsByType(f.character).reputation.settings.factionID, 0, "Reputation follows the game's watched faction")
@@ -327,8 +335,8 @@ check("a fresh database loads the complete appearance and ordered settings for a
     for _, widget in pairs(f.host.runtime) do assert(not widget.failed, widget.instance.type .. ": " .. tostring(widget.failed)) end
 end)
 
-check("fresh character settings are independent while appearance keeps its intended account scope", function()
-    local f = fixture()
+check("provider settings are independent while appearance keeps its intended account scope", function()
+    local f = fixture(existingCharacter)
     local first = widgetsByType(f.character)
     local otherKey = "guid:Player-Defaults-Other"
     f.host.characterKey = otherKey
@@ -345,6 +353,98 @@ check("fresh character settings are independent while appearance keeps its inten
     f.profile.background[1] = 0.13
     equal(independentProfile.background[1], expected.profile.background[1])
     equal(MenubarModel.DefaultProfile.background[1], expected.profile.background[1])
+end)
+
+check("first login seeds the complete bundle in sidebar and bar order with independent settings", function()
+    local f = fixture(nil, true)
+    contains(f.profile, expected.profile)
+    equal(f.profile.hideMicroMenu, true); equal(f.profile.gameMenuColourIcons, true)
+    local sidebar = { "performance", "network", "eyes", "classic_group", "mail", "classic_spellbook",
+        "profession", "classic_character", "classic_professions", "durability", "social", "classic_talents",
+        "reputation", "classic_legacy", "xp", "classic_quests", "classic_guild", "classic_collections",
+        "location", "bags", "ammo", "currency", "volume", "time", "classic_shop", "classic_help", "classic_game" }
+    local disabled = { performance=true, network=true, profession=true, ammo=true,
+        classic_shop=true, classic_help=true, classic_game=true }
+    equal(#f.character.widgets, #sidebar)
+    for index, id in ipairs(sidebar) do
+        local instance = f.character.widgets[index]
+        equal(instance.type, id); equal(instance.enabled, not disabled[id], id)
+        equal(f.character.initializedTypes[id], true)
+        equal(instance.bar, "top")
+        local runtime = f.host.runtime[instance.id]
+        equal(runtime ~= nil, instance.enabled, id .. " active")
+        assert(not runtime or not runtime.failed, id .. " failed")
+        local defaults = f.host.types[id].defaults
+        assert(instance.settings ~= defaults)
+        if id == "bags" then
+            same(instance.settings, {openAllWithB=true, hideBagBar=true, showFreeSlots=true}, id)
+            equal(defaults.openAllWithB, false)
+        else same(instance.settings, defaults, id) end
+    end
+    for side, group in pairs({
+        left = {"classic_spellbook", "classic_character", "classic_professions", "classic_talents",
+            "classic_legacy", "classic_quests", "classic_guild", "classic_collections", "location", "bags"},
+        center = {"eyes", "profession"},
+        right = {"performance", "network", "classic_group", "mail", "durability", "social", "reputation",
+            "xp", "ammo", "currency", "volume", "time", "classic_shop", "classic_help", "classic_game"}
+    }) do
+        local actual = MenubarModel.ListWidgets(f.db, characterKey, "top", side)
+        equal(#actual, #group)
+        for order, id in ipairs(group) do equal(actual[order].type, id); equal(actual[order].order, order) end
+    end
+    equal(widgetsByType(f.character).reputation.settings.factionID, 0)
+    local before = MenubarModel.DeepCopy(f.db)
+    same(fixture(f.db, true).db, before, "starter reload")
+end)
+
+check("partial installs skip unavailable widgets and keep Blizzard controls without Classic Buttons", function()
+    local f = fixture()
+    local widgets = widgetsByType(f.character)
+    equal(#f.character.widgets, #providers)
+    equal(f.profile.hideMicroMenu, false)
+    assert(not widgets.performance.enabled and not widgets.network.enabled and not widgets.ammo.enabled)
+    assert(not widgets.classic_spellbook and not widgets.bags)
+    equal(widgets.mail.order, 3)
+    equal(widgets.location.order, 1)
+    local before = MenubarModel.DeepCopy(f.character.widgets)
+    loadAddon(root, "Menubar_Classic")
+    same(f.character.widgets, before, "late registration preserves current layout")
+    equal(f.profile.hideMicroMenu, false)
+end)
+
+check("new characters use the saved Default without changing existing layouts or profiles", function()
+    local original = fixture(nil, true)
+    local widgets = widgetsByType(original.character)
+    original.profile.placement = "bottom"
+    original.profile.hideMicroMenu, original.profile.gameMenuColourIcons = false, false
+    MenubarModel.CreateProfile(original.db, "Custom", "Default")
+    original.character.profile = "Custom"
+    widgets.bags.settings.openAllWithB = false
+    widgets.performance.enabled = true
+    MenubarModel.RemoveWidget(original.db, characterKey, widgets.classic_spellbook.id)
+    local saved = MenubarModel.DeepCopy(original.db)
+    same(fixture(original.db, true).db, saved, "previous preferences and removals")
+    local characters = original.db.characters
+    characters.other, characters[characterKey] = characters[characterKey], nil
+    local fresh = fixture(original.db, true)
+    same(fresh.db.profiles, saved.profiles, "all profiles")
+    same(fresh.db.characters.other, saved.characters[characterKey], "other layout")
+    equal(fresh.character.profile, "Default")
+    equal(#fresh.character.widgets, 27)
+    for _, instance in ipairs(fresh.character.widgets) do equal(instance.bar, "bottom") end
+    local new = widgetsByType(fresh.character)
+    assert(new.bags.settings.openAllWithB and not new.performance.enabled and new.classic_spellbook)
+end)
+
+check("recovered empty layouts retain deliberate removals, including Classic Buttons", function()
+    local f = fixture(nil, true)
+    local old = f.character
+    old.widgets = {}
+    f.db.characters[characterKey] = nil
+    f.db.characters["Fixture - Test Realm"] = old
+    local recovered = fixture(f.db, true)
+    same(recovered.character, old, "legacy layout")
+    assert(recovered.character ~= old)
 end)
 
 check("saved reputation instances keep native-bar preferences while only the missing legacy field is backfilled", function()

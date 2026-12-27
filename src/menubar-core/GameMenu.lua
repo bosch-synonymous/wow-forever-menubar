@@ -163,10 +163,39 @@ function Host:GetGameMenuActions()
     return result
 end
 
+-- Forever 71619 uses earned points for access, including points already spent.
+-- The button's level getter accounts for active ranks in the Adventure tree.
+local function talentAccess()
+    local api = C_SpecializationInfo
+    local hasPointCheck = object(api) and type(api.HasPlayerEarnedATalentPoint) == "function"
+    if hasPointCheck then
+        local ok, result = pcall(api.HasPlayerEarnedATalentPoint)
+        if not ok or not boolean(result) then return false end
+        if result then return true end
+    end
+    local threshold = 10
+    if object(TalentMicroButton) and TalentMicroButton.GetTalentUnlockLevel ~= nil then
+        local level, read = call(TalentMicroButton, "GetTalentUnlockLevel")
+        if not read or not finite(level) or level < 1 or level % 1 ~= 0 then return false end
+        threshold = level
+    end
+    local ok, level = pcall(UnitLevel, "player")
+    if not ok or not finite(level) or level < 1 then return false end
+    if level < threshold then return false, threshold end
+    -- Only use level alone on clients without the native point check.
+    return not hasPointCheck
+end
+
 function Game:Availability(entry, combatReady)
     if combat() and not combatReady then return false, "Available after combat." end
     if public(DISALLOW_FRAME_TOGGLING) and DISALLOW_FRAME_TOGGLING then return false, "Game windows are temporarily unavailable." end
     if type(Kiosk) == "table" and type(Kiosk.IsEnabled) == "function" and Kiosk.IsEnabled() then return false, "Unavailable in this game mode." end
+    if entry.id == "talents" then
+        local unlocked, level = talentAccess()
+        if not unlocked then
+            return false, level and ("Talents unlock at level " .. level .. ".") or "Talents are not available yet."
+        end
+    end
     if entry.id == "bags" then
         -- The backpack is outside DisableMicroButtons. Match the two native
         -- windows that lock the micro menu, and the container's own eligibility.
@@ -429,6 +458,7 @@ function Game:ApplyIcon(texture, id, profile, ink)
 end
 
 local function notified(entry)
+    if entry.id == "talents" and not talentAccess() then return false end
     local value, ok = call(_G[entry.button], "HasNotification")
     if ok and boolean(value) and value then return true end
     if entry.id == "talents" and type(C_ClassTalents) == "table" and type(C_ClassTalents.HasUnspentTalentPoints) == "function" then

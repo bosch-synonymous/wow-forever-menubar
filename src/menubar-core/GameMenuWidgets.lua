@@ -36,25 +36,30 @@ end
 -- Combat actions are fixed before lockdown. Keep blocked presses off the
 -- secure target with an ordinary input cover on the widget, never by
 -- changing the protected button or hooking Blizzard's bag controls.
-local function updateBagCover(button)
-    local cover = button.bagCover
-    local blocked = button.bound and button.bound.id == "bags" and Game:BagInputBlocked() or false
+local function updateInputCover(button)
+    local cover, entry = button.inputCover, button.bound
+    local blocked = entry and (entry.id == "bags" and Game:BagInputBlocked()
+        or entry.id == "talents" and not Game:Availability(entry, true)) or false
     if cover:IsShown() ~= blocked then cover:SetShown(blocked) end
 end
 
-local function prepareBagCover(widget, button)
-    local cover = button.bagCover
+local function prepareInputCover(widget, button, entry)
+    local cover = button.inputCover
     if not cover then
         cover = CreateFrame("Frame", nil, widget.frame)
-        button.bagCover = cover
+        button.inputCover = cover
         cover:Hide()
         cover:SetAllPoints(widget.frame)
         cover:EnableMouse(true)
-        button:HookScript("OnShow", updateBagCover)
+        cover:SetScript("OnEnter", button:GetScript("OnEnter"))
+        cover:SetScript("OnLeave", button:GetScript("OnLeave"))
+        cover:SetScript("OnMouseUp", button:GetScript("PostClick"))
+        button:HookScript("OnShow", updateInputCover)
         button:HookScript("OnHide", function() cover:Hide() end)
     end
     cover:SetFrameLevel(button:GetFrameLevel()+1)
-    button:SetScript("OnUpdate", updateBagCover)
+    -- Only bags need per-frame cursor checks. Talents refresh with the icon.
+    button:SetScript("OnUpdate", entry.id == "bags" and updateInputCover or nil)
 end
 
 function Game:SyncCombatWidgets()
@@ -128,8 +133,8 @@ function Game:SyncCombatWidgets()
                     end
                     button:SetSize(rect[3], rect[4])
                     button:SetFrameStrata(frame:GetFrameStrata()); button:SetFrameLevel(frame:GetFrameLevel()+4)
-                    if entry.id == "bags" then prepareBagCover(widget, button)
-                    elseif button.bagCover then button:SetScript("OnUpdate", nil) end
+                    if entry.id == "bags" or entry.id == "talents" then prepareInputCover(widget, button, entry)
+                    elseif button.inputCover then button:SetScript("OnUpdate", nil) end
                     self:BindNativeAction(button, entry)
                     button:SetAttribute("menubar-active", true)
                     button.bound = entry
@@ -227,6 +232,10 @@ function Game:SetWidgetAction(widget, id)
     end
     if combat() and self:CombatWidgetReady(widget) then
         local enabled = self:Availability(entry, true)
+        if entry.id == "talents" then
+            local cover = widget.gameMenuCombatButton.inputCover
+            if cover:IsShown() == enabled then cover:SetShown(not enabled) end
+        end
         if widget.gameMenuTexture then widget.gameMenuTexture:SetAlpha(enabled and 1 or .45) end
         if widget.gameMenuEye then widget.gameMenuEye:SetAlpha(enabled and 1 or .45) end
         if widget.gameMenuMark then widget.gameMenuMark:SetShown(self.HasNotification(entry)) end

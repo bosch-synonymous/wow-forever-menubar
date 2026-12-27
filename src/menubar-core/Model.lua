@@ -382,8 +382,11 @@ function Model.Initialize(savedDB, characterKey, legacyKeys)
             end
         end
     end
+    -- A recovered name/realm layout is an existing character, even if it
+    -- had no widgets. Only a genuinely new record gets the starter layout.
+    local created = db.characters[characterKey] == nil
     local character = Model.GetCharacter(db, characterKey)
-    return db, character, db.profiles[character.profile]
+    return db, character, db.profiles[character.profile], nil, created
 end
 
 function Model.GetCharacter(db, characterKey)

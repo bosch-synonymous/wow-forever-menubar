@@ -210,6 +210,64 @@ check("enabled independent icons retain native combat input without needing a pr
     for _, widget in ipairs(widgets) do equal(widget.gameMenuCombatButton:IsVisible(), false) end
 end)
 
+check("locked Talents stays dim and quiet even if the native button is enabled", function()
+    local f = fixture()
+    f.level = 9
+    C_ClassTalents.HasUnspentTalentPoints = function() return true end
+    local widget = f:add("talents")
+    assert(TalentMicroButton:IsEnabled())
+    equal(widget.gameMenuTexture:GetAlpha(), .45)
+    equal(widget.gameMenuMark:IsShown(), false)
+    equal(widget:GetGameMenuActionInfo().reason, "Talents unlock at level 10.")
+    f:hover(widget); equal(f.game.nativeLease, nil)
+    local row, item = f:row("Talents")
+    equal(row:IsEnabled(), false); equal(item:IsEnabled(), false)
+    item.onEnter(row); equal(f.game.nativeLease, nil)
+    f.level = 10; widget:Refresh()
+    equal(widget.gameMenuTexture:GetAlpha(), 1)
+    equal(widget.gameMenuMark:IsShown(), true)
+    equal(item:IsEnabled(), true)
+    local proxy = f:hover(widget)
+    f.level = 9
+    f:hardwareClick(proxy); equal(#f.calls, 0)
+end)
+
+check("Legacy unlock changes in combat use the same protected target and respect spent points", function()
+    local f = fixture(); f.level = 6; f.unlockLevel = 7
+    local widget = f:add("talents")
+    equal(widget:GetGameMenuActionInfo().reason, "Talents unlock at level 7.")
+    f:enterCombat()
+    local button = widget.gameMenuCombatButton
+    f:hardwareClick(button); equal(#f.calls, 0)
+    f.unlockLevel = 6; widget:Refresh()
+    assert(widget:GetGameMenuActionInfo().available)
+    equal(widget.gameMenuMark:IsShown(), false)
+    f:hardwareClick(button); equal(f.calls[1].target, TalentMicroButton)
+    f.unlockLevel = 10; widget:Refresh()
+    f:hardwareClick(button); equal(#f.calls, 1)
+    f:leaveCombat(); assert(not button.inputCover:IsShown())
+end)
+
+check("earned point state takes priority over level, with fallback only for absent APIs", function()
+    local f = fixture(); local widget = f:add("talents")
+    local secret = {}
+    issecretvalue = function(v) return v == secret end
+    for _, read in ipairs({function() return false end, function() error("loading") end,
+        function() return secret end, function() return 1 end}) do
+        C_SpecializationInfo.HasPlayerEarnedATalentPoint = read
+        equal(widget:GetGameMenuActionInfo().available, false)
+    end
+    C_SpecializationInfo = nil
+    f.level = 8; f.unlockLevel = 8
+    equal(widget:GetGameMenuActionInfo().available, true)
+    TalentMicroButton.GetTalentUnlockLevel = nil
+    equal(widget:GetGameMenuActionInfo().available, false)
+    f.level = 10
+    equal(widget:GetGameMenuActionInfo().available, true)
+    TalentMicroButton.GetTalentUnlockLevel = function() return secret end
+    equal(widget:GetGameMenuActionInfo().available, false)
+end)
+
 check("native disabled state blocks combat forwarding and recovers on the same fixed target", function()
     local f = fixture(); local widget = f:add("talents")
     f:enterCombat()

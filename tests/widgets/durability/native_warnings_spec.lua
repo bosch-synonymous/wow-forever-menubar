@@ -159,7 +159,9 @@ local function fixture(options)
     function f:controller()
         local found
         for _, frame in ipairs(Stub.frames) do
-            if frame ~= self.host.eventFrame and frame.events and frame.events.PLAYER_REGEN_ENABLED and frame.scripts.OnUpdate then
+            -- The settings window also queues a one-frame positioning pass on show.
+            if frame ~= self.host.eventFrame and frame ~= self.host.GameWindows.monitor
+                and frame.events and frame.events.PLAYER_REGEN_ENABLED and frame.scripts.OnUpdate then
                 assert(not found, "one shared retry owner"); found = frame
             end
         end

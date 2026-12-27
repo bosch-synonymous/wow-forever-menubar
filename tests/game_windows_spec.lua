@@ -3,7 +3,8 @@
 local root = REPO_ROOT or "."
 local passed = 0
 local names = { "CharacterFrame", "PlayerSpellsFrame", "ProfessionsFrame", "LegacySystemFrame", "WorldMapFrame",
-    "CommunitiesFrame", "LFGParentFrame", "CollectionsJournal", "CatalogShopFrame", "StoreFrame", "HelpFrame", "GameMenuFrame" }
+    "CommunitiesFrame", "LFGParentFrame", "PVEFrame", "CollectionsJournal", "CatalogShopFrame", "StoreFrame", "HelpFrame",
+    "GameMenuFrame", "FriendsFrame", "SettingsPanel" }
 local function near(a, b) assert(math.abs(a-b) < .01, tostring(a) .. " ~= " .. tostring(b)) end
 local function check(name, callback)
     local ok, message = pcall(callback)
@@ -14,6 +15,8 @@ end
 local function fixture()
     local stub = dofile(root .. "/tests/wow_stub.lua"); stub.Install()
     for _, name in ipairs(names) do _G[name] = nil end
+    UpdateContainerFrameAnchors, ForTheHoardDB, ContainerFrameCombinedBags = nil, nil, nil
+    for i = 1, 7 do _G["ContainerFrame"..i] = nil end
     local f = { stub = stub, cursor = { 200, 300 }, combat = false, errors = {} }
     issecretvalue = nil
     InCombatLockdown = function() return f.combat end
@@ -91,7 +94,7 @@ local function fixture()
     return f
 end
 
-check("all Classic Button destinations gain an automatic title handle without changing native panel registration", function()
+check("Classic Buttons, Social and Settings gain a title handle without changing native panel registration", function()
     local f = fixture()
     local registrations = {}
     for _, name in ipairs(names) do
@@ -115,6 +118,100 @@ check("all Classic Button destinations gain an automatic title handle without ch
         assert(point[4] <= -24, "close controls need a clear hit region")
     end
     assert(#f.errors == 0)
+end)
+
+check("another mover can take over during drag, reset or restoration without losing its anchors", function()
+    local f = fixture()
+    local friends = f:native("FriendsFrame")
+    local settings = f:native("SettingsPanel")
+    local title = CreateFrame("Frame", nil, settings.TitleContainer)
+    title:SetScript("OnDragStart", function() end)
+    local claimed = f:native("CharacterFrame")
+    function claimed:IsUserPlaced() return true end
+    f.windows:Start(); f:tick()
+    assert(not f.windows.records[settings] and not f.windows.records[claimed])
+    local record = f:drag(friends, 80, -100, true)
+    local handle = CreateFrame("Frame", nil, friends)
+    handle:SetPoint("TOPLEFT", friends, "TOPLEFT", 50, -2)
+    handle:SetScript("OnDragStart", function() end)
+    friends:ClearAllPoints(); friends:SetPoint("LEFT", UIParent, "LEFT", 77, 0)
+    record.handle:GetScript("OnUpdate")(record.handle, .016); f:tick()
+    assert(not record.drag and not record.handle:IsShown())
+    UIPanelWindows.FriendsFrame = nil
+    f.windows:ResetPositions(); f:tick()
+    assert(friends:GetPoint(1) == "LEFT")
+    handle:Hide(); f.windows:Queue(); f:tick()
+    assert(record.handle:IsShown())
+end)
+
+local function bagFixture()
+    local f = fixture()
+    local first = f:native("ContainerFrame1", 230, 210)
+    local second = f:native("ContainerFrame7", 195, 180)
+    local combined = f:native("ContainerFrameCombinedBags", 500, 350)
+    combined:Hide()
+    UIPanelWindows = {}
+    UpdateContainerFrameAnchors = function()
+        local root = combined:IsShown() and combined or first
+        root:ClearAllPoints(); root:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -20, 40)
+        second:ClearAllPoints(); second:SetPoint("BOTTOMRIGHT", root, "TOPRIGHT", 0, 5)
+    end
+    UpdateContainerFrameAnchors()
+    return f, first, second, combined
+end
+
+check("bag and keyring titles move the native stack, preserve items and recover after reflow and mode changes", function()
+    local f, first, second, combined = bagFixture()
+    local item = CreateFrame("Button", nil, first)
+    item:SetPoint("BOTTOMRIGHT", first, "BOTTOMRIGHT", -7, 30)
+    local handler = function() end
+    item:SetScript("OnDragStart", handler)
+    f.windows:Start(); f:tick()
+    local right = first:GetRight()
+    f:drag(second, -120, 70)
+    near(first:GetRight(), right - 120); near(first:GetBottom(), 110)
+    assert(({second:GetPoint(1)})[2] == first and item:GetScript("OnDragStart") == handler)
+    UpdateContainerFrameAnchors(); f:tick()
+    near(first:GetRight(), right - 120)
+    first:Hide(); combined:Show(); UpdateContainerFrameAnchors(); f:tick()
+    near(combined:GetRight(), right - 120); near(combined:GetBottom(), 110)
+    f:drag(combined, -5000, 5000)
+    near(combined:GetLeft(), 0); near(second:GetTop(), UIParent:GetHeight())
+    f.windows:ResetPositions(); f:tick()
+    near(combined:GetBottom(), 40); near(combined:GetRight(), right)
+    assert(#f.errors == 0)
+end)
+
+check("a mover taking the root during a keyring drag halts movement without overwriting its position", function()
+    local f, first, second = bagFixture()
+    f.windows:Start(); f:tick()
+    local record = f:drag(second, -60, 20, true)
+    first:SetScript("OnDragStart", function() end)
+    first:ClearAllPoints(); first:SetPoint("CENTER", UIParent, "BOTTOMLEFT", 450, 250)
+    record.handle:GetScript("OnUpdate")(record.handle, .016); f:tick()
+    assert(not record.drag and not record.handle:IsShown())
+    first:SetScript("OnDragStart", nil)
+    f.windows:Queue(); f:tick()
+    local x, y = first:GetCenter(); near(x, 450); near(y, 250)
+    assert(not record.handle:IsShown())
+end)
+
+check("For the Hoard or another bag mover keeps exclusive placement", function()
+    local f, first, second = bagFixture()
+    ForTheHoardDB = {movement = {enabled = true}}
+    f.windows:Start(); f:tick()
+    assert(not f.windows.records[first] and not f.windows.bagHook)
+    ForTheHoardDB.movement.enabled = false
+    f:event("ADDON_LOADED"); f:tick()
+    f:drag(first, -80, 40)
+    second.TitleContainer:SetScript("OnDragStart", function() end)
+    UpdateContainerFrameAnchors(); f:tick()
+    assert(not f:record(first).handle:IsShown() and not f:record(second).handle:IsShown())
+    near(first:GetBottom(), 40)
+    second.TitleContainer:SetScript("OnDragStart", nil)
+    ForTheHoardDB.movement.enabled = true
+    f.windows:Queue(); f:tick(); near(first:GetBottom(), 40)
+    assert(not f:record(first).handle:IsShown())
 end)
 
 check("movement follows screen pixels at differing UI/window scales and stays on screen", function()
@@ -252,11 +349,13 @@ check("window positions survive a new UI session and remain scoped to the charac
     local saved = model.GetCharacter(Menubar.db, "first").windowPositions.CharacterFrame
     assert(saved.x and saved.y and not saved.frame)
     local x, y = frame:GetCenter()
-    UpdateUIPanelPositions()
+    -- A real reload discards the first session's native frames and handles.
+    frame = f:native("CharacterFrame")
     dofile(root .. "/src/menubar-core/GameWindows.lua")
     f.windows = Menubar.GameWindows; f.windows:Start(); f:tick()
     local nx, ny = frame:GetCenter(); near(nx, x); near(ny, y)
     Menubar.characterKey = "second"
+    frame = f:native("CharacterFrame")
     dofile(root .. "/src/menubar-core/GameWindows.lua")
     f.windows = Menubar.GameWindows; UpdateUIPanelPositions(); f.windows:Start(); f:tick()
     assert(not f:record(frame).position)

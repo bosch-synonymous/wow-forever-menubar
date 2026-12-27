@@ -137,6 +137,7 @@ for _, file in ipairs({ "Model.lua", "Identity.lua", "Layout.lua", "Gauge.lua", 
 end
 for _, path in ipairs(paths) do dofile(path) end
 Menubar:Start()
+Stub.EnableAllWidgets(Menubar)
 
 local passed = 0
 local function check(name, run)

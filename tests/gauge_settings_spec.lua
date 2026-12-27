@@ -13,6 +13,7 @@ loadAddon("menubar-profession", "Menubar_Profession")
 loadAddon("menubar-xp", "Menubar_XP")
 loadAddon("menubar-reputation", "Menubar_Reputation")
 Menubar:Start()
+Stub.EnableAllWidgets(Menubar)
 local function equal(actual, expected)
     assert(actual == expected, "expected " .. tostring(expected) .. ", got " .. tostring(actual))
 end

@@ -40,6 +40,7 @@ local function fixture(beforeUpdate)
     dofile(root .. "/src/menubar-network/Network.lua")
     if beforeUpdate then Menubar.types.network.create = function(widget) beforeUpdate(widget, f) end end
     Menubar:Start()
+    Stub.EnableAllWidgets(Menubar)
     for _, widget in pairs(Menubar.runtime) do if widget.instance.type == "network" then f.widget = widget end end
     assert(f.widget)
     f.host, f.stub = Menubar, Stub

@@ -39,6 +39,7 @@ local function fixture()
     loadAddon(root .. "/src/menubar-core", "Menubar.toc")
     loadAddon(root .. "/src/menubar-profession", "Menubar_Profession.toc")
     Menubar:Start()
+    Stub.EnableAllWidgets(Menubar)
     f.host = Menubar
     for _, widget in pairs(Menubar.runtime) do f.widget = widget end
     function f:refresh()

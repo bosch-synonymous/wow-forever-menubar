@@ -4,6 +4,9 @@ local sourceDirectory = dofile((REPO_ROOT or ".") .. "/tests/source_paths.lua")
 local root = REPO_ROOT or "."
 local Stub = dofile(root .. "/tests/wow_stub.lua")
 Stub.Install()
+-- This test shows all providers (including initially disabled ones) together
+-- with long labels and two gauges. Keep the full right group in view.
+UIParent:SetWidth(1920)
 local currentXP, coordinateX, restState = 100, 0.25, 2
 UnitLevel = function() return 10 end
 UnitXP = function() return currentXP end
@@ -138,6 +141,7 @@ for _, source in ipairs(sources) do
     end
 end
 Menubar:Start()
+Stub.EnableAllWidgets(Menubar)
 
 -- Keep explicit presentation fixtures for the standard-eye and square/numeric
 -- paths below; the separate production-defaults spec covers factory choices.

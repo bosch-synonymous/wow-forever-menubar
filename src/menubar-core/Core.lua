@@ -2,7 +2,7 @@
 
 local Model, Layout = MenubarModel, MenubarLayout
 
-local Menubar = { NativeStatusBars = MenubarNativeStatusBars, NativeMinimapIcons = MenubarNativeMinimapIcons, API_VERSION = 1, VERSION = "0.12.26", CAPABILITIES = {
+local Menubar = { NativeStatusBars = MenubarNativeStatusBars, NativeMinimapIcons = MenubarNativeMinimapIcons, API_VERSION = 1, VERSION = "0.12.28", CAPABILITIES = {
     directClick = true, guardedCallbacks = true, retainedContexts = true, eventOnly = true, widgetGroups = true,
     nativeMinimapIcons = MenubarNativeMinimapIcons ~= nil,
 }, types = {}, runtime = {}, dormant = {}, bars = {} }
@@ -419,6 +419,54 @@ function Menubar:ReorderSidebar(id, delta)
 
     self:Rebuild()
 
+end
+
+-- First login only. Sidebar order also gives the order within each alignment.
+-- Keep this separate from provider defaults for upgrades, manual additions,
+-- late registration and explicit resets. Absent addons leave no placeholders.
+local starterLayout = {
+    { "performance", "right", disabled = true },
+    { "network", "right", disabled = true },
+    { "eyes", "center" },
+    { "classic_group", "right" },
+    { "mail", "right" },
+    { "classic_spellbook", "left" },
+    { "profession", "center", disabled = true },
+    { "classic_character", "left" },
+    { "classic_professions", "left" },
+    { "durability", "right" },
+    { "social", "right" },
+    { "classic_talents", "left" },
+    { "reputation", "right" },
+    { "classic_legacy", "left" },
+    { "xp", "right" },
+    { "classic_quests", "left" },
+    { "classic_guild", "left" },
+    { "classic_collections", "left" },
+    { "location", "left" },
+    { "bags", "left", settings = { openAllWithB = true } },
+    { "ammo", "right", disabled = true },
+    { "currency", "right" },
+    { "volume", "right" },
+    { "time", "right" },
+    { "classic_shop", "right", disabled = true },
+    { "classic_help", "right", disabled = true },
+    { "classic_game", "right", disabled = true },
+}
+
+local function createStarterLayout(host, profile)
+    local bar = profile.placement == "bottom" and "bottom" or "top"
+    for _, entry in ipairs(starterLayout) do
+        local definition = host.types[entry[1]]
+        if definition then
+            local widget = Model.AddWidget(host.db, host.characterKey, entry[1], definition.defaults,
+                { bar = bar, alignment = entry[2] })
+            widget.enabled = not entry.disabled
+            if entry.settings then
+                for key, value in pairs(entry.settings) do widget.settings[key] = Model.DeepCopy(value) end
+            end
+        end
+    end
 end
 
 function Menubar:EnsureDefaults()
@@ -958,7 +1006,8 @@ function Menubar:Start()
         if self.startupMessage ~= message then say(message); self.startupMessage = message end
         return
     end
-    local db, character, profile, reason = Model.Initialize(MenubarDB, identity.key, identity.legacyKeys)
+    local firstInstall = MenubarDB == nil or (type(MenubarDB) == "table" and next(MenubarDB) == nil)
+    local db, character, profile, reason, created = Model.Initialize(MenubarDB, identity.key, identity.legacyKeys)
     if not db then
         reason = reason or "Could not load settings."
         if self.startupMessage ~= reason then say(reason); self.startupMessage = reason end
@@ -967,6 +1016,14 @@ function Menubar:Start()
     MenubarDB, self.db, self.characterKey = db, db, identity.key
     self.startupMessage, self.identityChoice, self.identityRecovery = nil, nil, nil
     self.ready = true
+    if created then
+        -- Appearance is shared. Never edit an existing account's Default
+        -- profile when a new character joins it.
+        if firstInstall and self.types.classic_character then
+            profile.gameMenuColourIcons, profile.hideMicroMenu = true, true
+        end
+        createStarterLayout(self, profile)
+    end
     self:EnsureDefaults()
     self:Rebuild()
     if self.GameWindows then self.GameWindows:Start() end

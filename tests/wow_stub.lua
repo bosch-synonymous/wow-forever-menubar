@@ -1,5 +1,11 @@
 -- A deliberately small UI test double, not a WoW emulator. Client checks remain required.
 local Stub = { frames = {}, textures = {}, masks = {}, menus = {}, messages = {}, tickers = {} }
+
+-- Rendering and lifecycle tests need the disabled starter widgets active too.
+function Stub.EnableAllWidgets(host)
+    for _, instance in ipairs(host:SidebarInstances()) do instance.enabled = true end
+    host:Rebuild()
+end
 local Region = {}
 Region.__index = Region
 

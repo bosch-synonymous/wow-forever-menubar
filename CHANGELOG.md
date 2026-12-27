@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.12.28
+
+- New characters start with 20 active widgets and seven disabled when the full bundle is loaded. Game shortcuts sit on the left, Eyes in the centre and status widgets on the right. B opens all bags when bound to the backpack.
+
+- Fresh installations with Classic Buttons use colour icons and hide the Blizzard micro menu. Existing layouts and appearance profiles stay as configured.
+
+## 0.12.27
+
+- Talents stays dimmed until your first talent point, including early unlocks from Legacy.
+- Adds title dragging for Friends and Settings, and moves open bags and the keyring together. Menubar yields to existing drag controls and For the Hoard bag placement.
+
 ## 0.12.26
 
 - Adds the **Bags** widget. Click the sack to open or close your bags, or Alt-click for the keyring. The counter shows free general slots, with reagent and specialty space listed separately in the tooltip.
