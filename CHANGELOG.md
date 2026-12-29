@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.29
+
+- Fixed a jump when combat ends. Windows such as Character and Talents now open at their saved positions during combat when WoW allows it. If WoW blocks the move, Menubar waits until you reopen the window.
+
 ## 0.12.28
 
 - New characters start with 20 active widgets and seven disabled when the full bundle is loaded. Game shortcuts sit on the left, Eyes in the centre and status widgets on the right. B opens all bags when bound to the backpack.

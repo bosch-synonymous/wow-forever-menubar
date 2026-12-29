@@ -36,13 +36,14 @@ local function fixture()
     end
     UIPanelWindows = {}
     UpdateUIPanelPositions = function()
-        assert(not f.combat, "fixture native layout only runs outside combat")
+        f.nativeLayout = true
         for name in pairs(UIPanelWindows) do
             local frame = _G[name]
             if frame and frame:IsShown() then
                 frame:ClearAllPoints(); frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 10, -50)
             end
         end
+        f.nativeLayout = nil
     end
     Menubar = { ready = true }
     assert(loadfile(root .. "/src/menubar-core/GameWindows.lua"))()
@@ -66,8 +67,17 @@ local function fixture()
         function frame:StartMoving() error("native movement started") end
         function frame:SetUserPlaced() error("native layout cache changed") end
         local nativeClear, nativeSet = frame.ClearAllPoints, frame.SetPoint
-        function frame:ClearAllPoints() assert(not f.combat, "native geometry write in combat"); nativeClear(self) end
-        function frame:SetPoint(...) assert(not f.combat, "native geometry write in combat"); nativeSet(self, ...) end
+        function frame:CanChangeProtectedState() return self.allowPlacement == true end
+        function frame:IsProtected() return self.protected or false end
+        function frame:IsAnchoringRestricted() return self.restricted or false end
+        local function checkWrite()
+            if f.nativeLayout then return end
+            frame.writes = (frame.writes or 0) + 1
+            assert(not f.combat or (frame.allowPlacement and not frame.protected and not frame.restricted),
+                "forbidden native geometry write in combat")
+        end
+        function frame:ClearAllPoints() checkWrite(); nativeClear(self) end
+        function frame:SetPoint(...) checkWrite(); nativeSet(self, ...) end
         frame:SetScript("OnShow", function() f.shows = (f.shows or 0)+1 end)
         frame:SetScript("OnHide", function() f.hides = (f.hides or 0)+1 end)
         frame:SetScript("OnMouseUp", function() f.mouseUps = (f.mouseUps or 0)+1 end)
@@ -152,9 +162,11 @@ local function bagFixture()
     combined:Hide()
     UIPanelWindows = {}
     UpdateContainerFrameAnchors = function()
+        f.nativeLayout = true
         local root = combined:IsShown() and combined or first
         root:ClearAllPoints(); root:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -20, 40)
         second:ClearAllPoints(); second:SetPoint("BOTTOMRIGHT", root, "TOPRIGHT", 0, 5)
+        f.nativeLayout = nil
     end
     UpdateContainerFrameAnchors()
     return f, first, second, combined
@@ -266,6 +278,90 @@ check("combat cancels an active drag without native writes and defers late-loade
     f:event("ADDON_LOADED"); f.windows:RestorePositions(); assert(not f.windows.records[late])
     f.combat = false; f:event("PLAYER_REGEN_ENABLED"); f:tick()
     assert(f:record(late).ready and not record.drag)
+end)
+
+check("Character and Talents restore permitted positions during combat without a second move on exit", function()
+    local f = fixture()
+    local frames = { f:native("CharacterFrame"), f:native("PlayerSpellsFrame") }
+    f.windows:Start(); f:tick()
+    for _, frame in ipairs(frames) do
+        f:drag(frame, 180, -90)
+        frame.x, frame.y = frame:GetCenter()
+        frame.allowPlacement = true
+        frame:Hide()
+    end
+    f.combat = true; f:event("PLAYER_REGEN_DISABLED")
+    for _, frame in ipairs(frames) do frame:Show() end
+    UpdateUIPanelPositions(); f:tick()
+    for _, frame in ipairs(frames) do
+        local x, y = frame:GetCenter(); near(x, frame.x); near(y, frame.y)
+        frame.count = frame.writes
+        f.windows:BeginDrag(f:record(frame), "LeftButton"); assert(not f:record(frame).drag)
+    end
+    f.combat = false; f:event("PLAYER_REGEN_ENABLED"); f:tick()
+    for _, frame in ipairs(frames) do assert(frame.writes == frame.count) end
+    assert(#f.errors == 0)
+end)
+
+check("denied, protected or unreadable windows keep native placement until reopened or dragged", function()
+    for _, denial in ipairs({"denied", "protected", "restricted", "secret", "missing", "failure"}) do
+        local f = fixture(); local frame = f:native("CharacterFrame")
+        f.windows:Start(); f:tick()
+        f:drag(frame, 180, -90)
+        local x, y = frame:GetCenter()
+        frame.allowPlacement = denial ~= "denied"
+        frame.protected = denial == "protected"
+        if denial == "restricted" then frame.restricted = true end
+        if denial == "secret" then
+            local secret = {}; issecretvalue = function(value) return value == secret end
+            frame.CanChangeProtectedState = function() return secret end
+        elseif denial == "missing" then frame.CanChangeProtectedState = nil
+        elseif denial == "failure" then frame.CanChangeProtectedState = function() error("unavailable") end end
+        frame:Hide(); f.combat = true; f:event("PLAYER_REGEN_DISABLED")
+        local writes = frame.writes
+        frame:Show(); UpdateUIPanelPositions(); f:tick()
+        f.combat = false; f:event("PLAYER_REGEN_ENABLED"); f:tick()
+        f:event("ADDON_LOADED"); f:tick()
+        assert(frame.writes == writes and frame:GetPoint() == "TOPLEFT" and #f.errors == 0, denial)
+        if denial == "protected" then
+            f:drag(frame, 50, -20); x, y = frame:GetCenter()
+        else
+            frame:Hide(); frame:Show()
+        end
+        UpdateUIPanelPositions(); f:tick()
+        local nx, ny = frame:GetCenter(); near(nx, x); near(ny, y)
+    end
+end)
+
+check("a first Talents load in combat uses the saved position without installing handles", function()
+    local f = fixture(); local model = dofile(root .. "/src/menubar-core/Model.lua")
+    Menubar.db = model.Initialize(nil, "first"); Menubar.characterKey = "first"
+    model.GetCharacter(Menubar.db, "first").windowPositions = { PlayerSpellsFrame = { x = .5, y = .5 } }
+    f.windows:Start(); f.combat = true; f:event("PLAYER_REGEN_DISABLED")
+    local frame = f:native("PlayerSpellsFrame"); frame.allowPlacement = true
+    f:event("ADDON_LOADED"); UpdateUIPanelPositions(); f:tick()
+    local x, y = frame:GetCenter(); near(x, UIParent:GetWidth()/2); near(y, UIParent:GetHeight()/2)
+    assert(not f:record(frame).handle)
+    f.combat = false; f:event("PLAYER_REGEN_ENABLED"); f:tick()
+    assert(f:record(frame).ready and #f.errors == 0)
+    f.windows:ResetPositions(); f:tick(); assert(frame:GetPoint() == "TOPLEFT")
+end)
+
+check("Menubar-managed bags respect combat permissions and keep the native chain", function()
+    for _, blocked in ipairs({"neither", "root", "follower"}) do
+        local allowed = blocked == "neither"
+        local f, first, second = bagFixture()
+        f.windows:Start(); f:tick(); f:drag(first, -120, 70)
+        first.allowPlacement, second.allowPlacement = blocked ~= "root", blocked ~= "follower"
+        first:Hide(); second:Hide(); f.combat = true; f:event("PLAYER_REGEN_DISABLED")
+        first:Show(); second:Show(); UpdateContainerFrameAnchors(); f:tick()
+        near(first:GetBottom(), allowed and 110 or 40)
+        f.combat = false; f:event("PLAYER_REGEN_ENABLED"); f:tick()
+        near(first:GetBottom(), allowed and 110 or 40)
+        assert(({second:GetPoint()})[2] == first and #f.errors == 0)
+        first:Hide(); second:Hide(); first:Show(); second:Show(); UpdateContainerFrameAnchors(); f:tick()
+        near(first:GetBottom(), 110)
+    end
 end)
 
 check("full-screen map keeps native geometry and returns to moved position when minimized", function()

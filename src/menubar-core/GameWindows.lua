@@ -27,7 +27,10 @@ local bags = { { name = "ContainerFrameCombinedBags", bag = true } }
 for i = 1, 7 do bags[#bags+1] = { name = "ContainerFrame" .. i, bag = true } end
 local bagGroup = { destination = { name = "ContainerFrameContainer" } }
 local function combat() return type(InCombatLockdown) == "function" and InCombatLockdown() end
-local function public(value) return type(issecretvalue) ~= "function" or not issecretvalue(value) end
+local function public(value)
+    return (type(issecretvalue) ~= "function" or not issecretvalue(value))
+        and (type(canaccessvalue) ~= "function" or canaccessvalue(value))
+end
 local function number(value)
     return public(value) and type(value) == "number" and value == value and math.abs(value) < math.huge
 end
@@ -42,6 +45,17 @@ local function accessible(frame)
 end
 local function current(record)
     return Host.ready and _G[record.destination.name] == record.frame and accessible(record.frame)
+end
+-- Forever 71619 exposes these as potentially secret booleans. A missing
+-- answer is never permission to move a Blizzard window during lockdown.
+local function confirmed(frame, method, expected)
+    if type(frame[method]) ~= "function" then return false end
+    local ok, value = pcall(frame[method], frame)
+    return ok and public(value) and value == expected
+end
+local function canRestoreInCombat(frame)
+    return confirmed(frame, "CanChangeProtectedState", true)
+        and confirmed(frame, "IsProtected", false) and confirmed(frame, "IsAnchoringRestricted", false)
 end
 local function hasDrag(frame, movable)
     return accessible(frame) and type(frame.GetScript) == "function"
@@ -131,12 +145,13 @@ end
 -- Blizzard anchors each subsequent bag to another bag. Move only the first
 -- anchor, preserving that chain, storage order, item layout and native scale.
 -- The root changes when opening bags in a different order or switching mode.
-function Windows:BagRoot()
+function Windows:BagRoot(locked)
     if otherBagMover() then return end
     local root, left, top, right, bottom
     for _, destination in ipairs(bags) do
         local frame = _G[destination.name]
         if accessible(frame) and frame:IsShown() then
+            if locked and not canRestoreInCombat(frame) then return end
             local record = self.records[frame]
             if not record or not record.ready or nativeDragging(frame, record.handle)
                 or frame:GetNumPoints() ~= 1 then return end
@@ -214,8 +229,10 @@ function Windows:EndDrag(record)
 end
 
 function Windows:Place(record, x, y)
-    if combat() or not current(record) or not record.frame:IsShown() then return end
+    if not current(record) or not record.frame:IsShown() then return end
     local frame = record.frame
+    local locked = combat()
+    if locked and not canRestoreInCombat(frame) then return end
     local width, height, ratio, fw, fh = geometry(frame)
     if not width or not number(x) or not number(y) then return end
     -- Keep the entire window on screen when it fits. For an oversized window,
@@ -233,10 +250,14 @@ function Windows:Place(record, x, y)
     local px, py = x / ratio, y / ratio
     if not number(px) or not number(py) then return end
     local point, relative, relativePoint, oldX, oldY = frame:GetPoint(1)
+    if locked and (frame:GetNumPoints() ~= 1 or not public(point) or not public(relative)
+        or not public(relativePoint) or not number(oldX) or not number(oldY)) then return end
     if frame:GetNumPoints() ~= 1 or point ~= "CENTER" or relative ~= UIParent or relativePoint ~= "BOTTOMLEFT"
         or not number(oldX) or not number(oldY) or math.abs(oldX-px) > .01 or math.abs(oldY-py) > .01 then
         local before = {}
         for index = 1, frame:GetNumPoints() do before[index] = { frame:GetPoint(index) } end
+        -- A load-on-demand panel can open before its drag handle is installed.
+        record.originalPoints = record.originalPoints or before
         frame:ClearAllPoints()
         local ok, message = pcall(frame.SetPoint, frame, "CENTER", UIParent, "BOTTOMLEFT", px, py)
         if not ok then
@@ -249,6 +270,7 @@ function Windows:Place(record, x, y)
         end
     end
     record.applied, record.appliedX, record.appliedY = true, px, py
+    record.keepNative = nil
     if bag then return (x + fw / 2) / width, (y - fh / 2) / height end
     return x / width, y / height
 end
@@ -302,42 +324,56 @@ function Windows:Queue()
 end
 
 function Windows:RestorePositions()
-    if combat() then return end
-    local resetting = self.resetPending
+    local locked = combat()
+    local resetting = not locked and self.resetPending
     local reflow = false
-    self.resetPending = nil
+    if resetting then self.resetPending = nil end
     if self.bagHook then
         bagGroup.root = nil
-        self:Guard(bagGroup, "layout", function() bagGroup.root = self:BagRoot() end)
+        if not locked or bagGroup.position then
+            self:Guard(bagGroup, "layout", function() bagGroup.root = self:BagRoot(locked) end)
+        end
     end
     for _, record in pairs(self.records) do
         local ok = self:Guard(record, "restore", function()
-            if not record.ready then return end
-            if (record.destination.bag and not record.frame:IsShown()) or not movable(record) then
+            local bag = record.destination.bag
+            local position = bag and bagGroup.position or record.position
+            if locked then
+                -- Only restore saved anchors. Handle setup, dragging and resets
+                -- stay out of combat. If blocked, leave this opening alone even
+                -- across later layout passes until the player closes or moves it.
+                if not position or not current(record) or not record.frame:IsShown() then return end
+                record.keepNative = true
+                if (bag and record ~= bagGroup.root) or not canRestoreInCombat(record.frame)
+                    or not movable(record) then return end
+            elseif not record.ready then
+                return
+            elseif (bag and not record.frame:IsShown()) or not movable(record) then
                 self:EndDrag(record)
                 record.handle:Hide()
                 return
+            else
+                record.handle:Show()
+                if bag and record ~= bagGroup.root then return end
+                if record.keepNative and not resetting then return end
             end
-            record.handle:Show()
-            if record.destination.bag and record ~= bagGroup.root then return end
             if resetting and record.applied and record.originalPoints then
                 record.frame:ClearAllPoints()
                 for _, anchor in ipairs(record.originalPoints) do record.frame:SetPoint(unpack(anchor)) end
                 record.applied = nil
                 if UIPanelWindows and UIPanelWindows[record.destination.name] then reflow = true end
             end
-            local position = record.destination.bag and bagGroup.position or record.position
             if position and not record.drag and record.frame:IsShown() then
                 local width, height = geometry(record.frame)
                 if width then self:Place(record, position.x * width, position.y * height) end
             end
         end)
-        if not ok and record.handle then self:EndDrag(record); record.handle:Hide() end
+        if not ok and not locked and record.handle then self:EndDrag(record); record.handle:Hide() end
     end
     if reflow and type(UpdateUIPanelPositions) == "function" then UpdateUIPanelPositions() end
 end
 
-function Windows:Attach(destination, frame)
+function Windows:Attach(destination, frame, locked)
     local record = self.records[frame]
     if not record then
         if not accessible(frame) then return end
@@ -345,8 +381,10 @@ function Windows:Attach(destination, frame)
         local saved = self:Storage(false)
         local position = saved and saved[destination.name]
         if not destination.bag and validPosition(position) then record.position = { x = position.x, y = position.y } end
+        if locked and not record.position then return end
         self.records[frame] = record
     end
+    if locked then return end
     if record.ready or record.hookFailed then return end
     self:Guard(record, "attach", function()
         if nativeDragging(frame, record.handle) then self.records[frame] = nil; return end
@@ -390,8 +428,11 @@ function Windows:Attach(destination, frame)
         -- Permanent native observers are attempted only once: a failed hook
         -- may already have attached before raising an error.
         record.hookFailed = true
-        frame:HookScript("OnShow", function() self:Queue() end)
-        frame:HookScript("OnHide", function() self:EndDrag(record) end)
+        frame:HookScript("OnShow", function()
+            record.keepNative = combat() or nil
+            self:Queue()
+        end)
+        frame:HookScript("OnHide", function() record.keepNative = nil; self:EndDrag(record) end)
         frame:HookScript("OnSizeChanged", function() self:Queue() end)
         if destination.map and type(hooksecurefunc) == "function" then
             hooksecurefunc(frame, "Maximize", function() self:EndDrag(record); self:Queue() end)
@@ -403,11 +444,13 @@ function Windows:Attach(destination, frame)
 end
 
 function Windows:Scan()
-    if not Host.ready or combat() then return end
+    if not Host.ready then return end
+    local locked = combat()
     for _, destination in ipairs(destinations) do
         local frame = _G[destination.name]
-        if accessible(frame) then self:Attach(destination, frame) end
+        if accessible(frame) then self:Attach(destination, frame, locked) end
     end
+    if locked then self:Queue(); return end
     if type(hooksecurefunc) == "function" and type(UpdateContainerFrameAnchors) == "function" and not otherBagMover() then
         if not self.bagHook then
             self.bagHook = true
@@ -441,6 +484,13 @@ function Windows:Start()
         -- Let native placement complete, then restore only windows the player
         -- actually moved. Never detach a frame from UIPanelWindows or its slots.
         hooksecurefunc("UpdateUIPanelPositions", function() self:Queue() end)
+    end
+    -- Native panel reflow can bypass the global hook. In particular a panel
+    -- loaded during combat has no OnShow observer until lockdown ends.
+    if EventRegistry and type(EventRegistry.RegisterCallback) == "function" then
+        for _, event in ipairs({ "UIParentPanelManager.ShowUIPanel", "UIParentPanelManager.HideUIPanel" }) do
+            EventRegistry:RegisterCallback(event, function() self:Queue() end, self)
+        end
     end
     self:Scan()
 end

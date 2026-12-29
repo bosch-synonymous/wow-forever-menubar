@@ -2,7 +2,7 @@
 
 local Model, Layout = MenubarModel, MenubarLayout
 
-local Menubar = { NativeStatusBars = MenubarNativeStatusBars, NativeMinimapIcons = MenubarNativeMinimapIcons, API_VERSION = 1, VERSION = "0.12.28", CAPABILITIES = {
+local Menubar = { NativeStatusBars = MenubarNativeStatusBars, NativeMinimapIcons = MenubarNativeMinimapIcons, API_VERSION = 1, VERSION = "0.12.29", CAPABILITIES = {
     directClick = true, guardedCallbacks = true, retainedContexts = true, eventOnly = true, widgetGroups = true,
     nativeMinimapIcons = MenubarNativeMinimapIcons ~= nil,
 }, types = {}, runtime = {}, dormant = {}, bars = {} }

@@ -31,7 +31,7 @@ Existing characters keep their layouts. New characters use the shared Default ap
 
 Left-click the core Menubar icon to open Character, Spellbook, Professions, Talents, Legacy, Quest Log, Guild & Communities, Group Finder, Account Collections, Shop, Help or the Game Menu. Menubar's settings, Add widget and bar placement controls are in the **Menubar** submenu. Right-click the core icon for settings directly. Game entries open with a mouse click; use the original game keybindings for keyboard access.
 
-Drag a game window by its title bar to move it. Menubar adds this automatically where the window has no existing drag controls. Moved windows remember their position per character across reloads and logins. Use **Reset game window positions** in Menubar settings to return to the game’s normal placement. Movement is available outside combat. The full-screen map keeps its native layout.
+Drag a game window by its title bar to move it. Menubar adds this automatically where the window has no existing drag controls. Moved windows remember their position per character across reloads and logins. Use **Reset game window positions** in Menubar settings to return to the game’s normal placement. You can drag windows outside combat. During combat, Menubar restores saved positions where WoW allows it. If WoW blocks a move, close and reopen the window after combat to restore its position. The full-screen map keeps its native layout.
 
 The **Talents** button and menu entry unlock when you earn your first talent point, normally at level 10. Legacy ranks can lower that level. Hover over the locked button to see the level for your character.
 
